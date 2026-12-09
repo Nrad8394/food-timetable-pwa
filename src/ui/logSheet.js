@@ -17,7 +17,8 @@ export function openLogSheet(app, { date, slot, entryId } = {}) {
   const cal = caloriesOn(state);
   const forMeal = !entry && slot && slot !== 'other' ? slot : null;
   const nowTime = date === today ? app.now() : '12:00';
-  let added = null; // name of the last food added to the meal
+  let added = null; // what the note under the heading says after adding, e.g. "Added ugali ✓"
+  let timeSet = false; // the time was changed by hand
 
   const ui = {
     query: '',
@@ -40,10 +41,10 @@ export function openLogSheet(app, { date, slot, entryId } = {}) {
   const isWater = food => food?.id === WATER_ID;
 
   /** After adding to a meal, stay open for the next food; otherwise close. */
-  function done(name) {
+  function done(note) {
     if (!forMeal) return finish();
     app.commit();
-    added = name;
+    added = note;
     ui.food = null; ui.query = ''; ui.quick = null;
     draw();
   }
@@ -56,7 +57,7 @@ export function openLogSheet(app, { date, slot, entryId } = {}) {
       date, time: water && forMeal ? nowTime : ui.time, slot: water ? 'other' : ui.slot, foodId: food.id, name: food.name,
       sizeName: size.name, kcal: size.kcal ?? null, ml: size.ml ?? 0,
     });
-    done(food.name);
+    done(water ? 'Water logged ✓' : `Added ${food.name.toLowerCase()} ✓`);
   }
 
   function pickFood(food) {
@@ -105,12 +106,17 @@ export function openLogSheet(app, { date, slot, entryId } = {}) {
     if (forMeal) {
       return h('div', { class: 'row', style: 'gap:6px;margin-top:6px' }, h('span', { class: 'muted small' }, 'at'),
         h('input', { class: 'chip', type: 'time', value: ui.time, 'aria-label': 'Time', style: 'border:0',
-          onchange: e => { ui.time = e.target.value || ui.time; } }));
+          onchange: e => { ui.time = e.target.value || ui.time; timeSet = true; } }));
     }
     return h('div', { class: 'row', style: 'flex-wrap:wrap;gap:0;margin-top:10px' },
-      SLOT_KEYS.map(k => h('button', { class: `chip ${ui.slot === k ? 'on' : ''}`, onclick: () => { ui.slot = k; draw(); } }, SLOT_LABEL[k])),
+      SLOT_KEYS.map(k => h('button', { class: `chip ${ui.slot === k ? 'on' : ''}`, onclick: () => {
+        ui.slot = k;
+        // A new food logged into a meal takes the meal's time, unless the time was set by hand.
+        if (!entry && !timeSet) ui.time = k === 'other' ? nowTime : state.settings.mealTimes[k];
+        draw();
+      } }, SLOT_LABEL[k])),
       h('input', { class: 'chip', type: 'time', value: ui.time, 'aria-label': 'Time', style: 'border:0',
-        onchange: e => { ui.time = e.target.value || ui.time; } }));
+        onchange: e => { ui.time = e.target.value || ui.time; timeSet = true; } }));
   }
 
   let afterSlot = null;
@@ -120,8 +126,8 @@ export function openLogSheet(app, { date, slot, entryId } = {}) {
     fill(afterSlot, isWater(ui.food) || k == null ? '' : afterBox(k));
     sheet.querySelectorAll('.sizes button').forEach((b, i) => b.classList.toggle('on', i === ui.sizeIdx));
     const go = sheet.querySelector('.logbtn');
-    const verb = forMeal ? 'Add' : 'Log';
-    if (go) go.textContent = cal ? `${verb} ${ui.food.name.toLowerCase()} · ${kcalText(k)}` : `${verb} ${ui.food.name.toLowerCase()}`;
+    const verb = forMeal && !isWater(ui.food) ? 'Add' : 'Log';
+    if (go) go.textContent = cal && !isWater(ui.food) ? `${verb} ${ui.food.name.toLowerCase()} · ${kcalText(k)}` : `${verb} ${ui.food.name.toLowerCase()}`;
   }
 
   function sizeButtons(food, onPick, preview) {
@@ -171,7 +177,7 @@ export function openLogSheet(app, { date, slot, entryId } = {}) {
       const size = q.drink ? { name: ml ? `${ml} ml` : 'Each', kcal, ml } : { name: 'Each', kcal };
       const foodId = q.save ? upsertFood(state, { name: q.name.trim(), kind: q.drink ? 'drink' : 'food', sizes: [size] }).id : null;
       addLog(state, { date, time: ui.time, slot: ui.slot, foodId, name: q.name.trim(), sizeName: q.save ? size.name : '', kcal, ml });
-      done(q.name.trim());
+      done(`Added ${q.name.trim().toLowerCase()} ✓`);
     } });
     const after = h('div');
     const verb = forMeal ? 'Add' : 'Log';
@@ -231,7 +237,7 @@ export function openLogSheet(app, { date, slot, entryId } = {}) {
     }
 
     const heading = forMeal ? h('div', { class: 'spread', style: 'margin-bottom:8px' },
-      h('div', null, h('b', null, `Add to ${SLOT_LABEL[forMeal]}`), added ? h('div', { class: 'under small' }, `Added ${added.toLowerCase()} ✓`) : null),
+      h('div', null, h('b', null, `Add to ${SLOT_LABEL[forMeal]}`), added ? h('div', { class: 'under small' }, added) : null),
       h('button', { class: 'btn', onclick: close }, 'Done')) : null;
     fill(sheet, h('div', { class: 'grab' }), heading, search, slotTimeRow(), results);
     drawResults();

@@ -8,22 +8,26 @@ export const blankProfile = () => ({
   weightKg: null, heightCm: null, age: null, sex: null, walkMin: null, exerciseMinWeek: 0, deficit: 500, targetOverride: null,
 });
 
-/** Profile fields shared by setup and settings. Calls onChange(profile) on every edit. */
+/** Profile fields for Settings. Calls onChange({ key: value }) with only what changed (undefined = remove). */
 export function profileFields(profile, onChange) {
   const p = { ...profile };
   const num = (key, label, attrs = {}) =>
     h('label', { class: 'field' }, h('span', null, label),
       h('input', {
         class: 'input', type: 'number', inputmode: 'decimal', value: p[key] ?? '', ...attrs,
-        oninput: e => { p[key] = e.target.value === '' ? null : Number(e.target.value); onChange({ ...p }); },
+        oninput: e => { p[key] = e.target.value === '' ? null : Number(e.target.value); onChange({ [key]: p[key] }); },
       }));
   const pick = (key, options, cls = '') => {
     const wrap = h('div', { class: `choice ${cls}` });
     const draw = () => fill(wrap, ...options.map(([v, label]) =>
       h('button', { type: 'button', class: p[key] === v ? 'on' : '', onclick: () => {
         p[key] = v;
-        if (key === 'walkMin') { delete p.activity; wrap.parentElement?.querySelector('.walknote')?.remove(); } // walking time replaces the old activity level
-        draw(); onChange({ ...p });
+        const changed = { [key]: v };
+        if (key === 'walkMin') { // walking time replaces the old activity level
+          delete p.activity; changed.activity = undefined;
+          wrap.parentElement?.querySelector('.walknote')?.remove();
+        }
+        draw(); onChange(changed);
       } }, label)));
     draw();
     return wrap;

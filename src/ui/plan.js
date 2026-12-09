@@ -5,7 +5,7 @@ import { effectiveCell, cellKcal, cellItems, addCellItem, removeCellItem, copyWe
 import { weeklyTarget } from '../target.js';
 import { makePlan, readPlan, applyPlan } from '../backup.js';
 import { weekStart, addDays, parseKey, weekdayIso } from '../dates.js';
-import { fmt, kcalText } from '../day.js';
+import { fmt, kcalText, totalText } from '../day.js';
 import { WATER_ID } from '../foods.js';
 
 const DAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -84,7 +84,7 @@ function cellButton(app, date, slot) {
   const cal = caloriesOn(state);
   const cell = effectiveCell(state, date, slot);
   const open = () => openCellPicker(app, date, slot);
-  const k = () => (cal ? h('span', { class: 'k' }, `~${fmt(cellKcal(state, cell))}`) : null);
+  const k = () => (cal ? h('span', { class: 'k' }, `~${cell.type === 'meal' ? totalText(cellItems(state, cell).map(it => it.kcal)) : fmt(cellKcal(state, cell))}`) : null);
   if (!cell) return h('button', { class: 'cell empty', 'aria-label': `Plan ${SLOT_LABEL[slot]}`, onclick: open }, '+');
   if (cell.type === 'none') return h('button', { class: 'cell none', onclick: open }, '— none');
   if (cell.type === 'work') return h('button', { class: 'cell work', onclick: open }, 'Work', k());
@@ -139,7 +139,7 @@ function openCellPicker(app, date, slot) {
       h('span', { class: 'grow' }, it.name, it.sizeName ? h('span', { class: 'muted small' }, ` · ${it.sizeName}`) : null),
       cal ? h('span', { class: 'muted' }, kcalText(it.kcal)) : null,
       h('button', { class: 'iconbtn', 'aria-label': `Remove ${it.name}`, onclick: () => { removeCellItem(state, date, slot, i); changed(); } }, '×'))),
-      cal ? h('div', { class: 'spread small' }, h('span', { class: 'muted' }, 'Total'), h('b', null, `~${fmt(cellKcal(state, cell))}`)) : null);
+      cal ? h('div', { class: 'spread small' }, h('span', { class: 'muted' }, 'Total'), h('b', null, `~${totalText(items.map(it => it.kcal))}`)) : null);
   }
 
   function draw() {

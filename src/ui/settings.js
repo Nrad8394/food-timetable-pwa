@@ -19,7 +19,7 @@ export function renderSettings(app) {
   const waterHint = h('div', { class: 'muted small' });
   const drawTarget = () => {
     const p = state.profile;
-    fill(waterHint, p?.weightKg > 0 ? `Suggested: ${fmt(waterHintMl(p.weightKg))} ml (about 30 ml per kg).` : '');
+    fill(waterHint, cal && p?.weightKg > 0 ? `Suggested: ${fmt(waterHintMl(p.weightKg))} ml (about 30 ml per kg).` : '');
     if (!cal) return;
     fill(targetLine, profileComplete(p) || p.targetOverride
       ? [h('span', { class: 'lbl' }, 'Daily target'),
@@ -97,9 +97,11 @@ export function renderSettings(app) {
     cal ? [
       targetLine,
       h('h2', null, 'You'),
-      profileFields(state.profile, p => {
-        state.profile = { ...state.profile, ...p };
-        if (!('activity' in p)) delete state.profile.activity;
+      profileFields(state.profile, changed => {
+        // Merge only what changed, so other settings (like your own target) aren't overwritten.
+        for (const [k, v] of Object.entries(changed)) {
+          if (v === undefined) delete state.profile[k]; else state.profile[k] = v;
+        }
         app.persist(); drawTarget();
       }),
       num('Set my own daily target (leave empty to work it out)', state.profile.targetOverride,

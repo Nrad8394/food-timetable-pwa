@@ -1,8 +1,8 @@
 import { h, ringGradient, SLOT_LABEL, SLOT_COLOR } from './dom.js';
 import { openLogSheet } from './logSheet.js';
 import { weekSummary } from '../week.js';
-import { daySummary, slotStatus, eatAsPlanned, formatLeft, fmt, kcalText } from '../day.js';
-import { cellName } from '../plan.js';
+import { daySummary, slotStatus, eatAsPlanned, formatLeft, fmt, kcalText, totalText } from '../day.js';
+import { cellName, cellItems } from '../plan.js';
 import { SLOTS, addLog, caloriesOn } from '../state.js';
 import { weekStart, addDays, parseKey, timeToMin } from '../dates.js';
 import { WATER_ID } from '../foods.js';
@@ -167,10 +167,9 @@ function logRow(app, e, cal) {
 }
 
 /** A meal's kcal total; "?" marks foods with unknown kcal. */
-function mealTotalText(st) {
-  if (!st.entries.some(e => e.kcal == null)) return fmt(st.loggedKcal);
-  return st.loggedKcal > 0 ? `${fmt(st.loggedKcal)} + ?` : '?';
-}
+const mealTotalText = st => totalText(st.entries.map(e => e.kcal));
+/** A planned meal's estimate, the same way. */
+const plannedTotalText = (state, st) => (st.cell?.type === 'meal' ? totalText(cellItems(state, st.cell).map(it => it.kcal)) : fmt(st.plannedKcal));
 
 /** One card per meal: its foods if eaten, its plan if not, or a row to add food. */
 function mealCard(app, { slot, st, time }, sel, cal) {
@@ -191,7 +190,7 @@ function mealCard(app, { slot, st, time }, sel, cal) {
     const title = st.cell.type === 'work' ? 'Work lunch' : label;
     card = h('div', { class: 'tc meal planned' },
       h('div', { class: 'mhead' }, h('span', null, h('b', null, title), h('span', { class: 'sub' }, ' · planned')),
-        cal ? h('span', { class: 'muted' }, `~${fmt(st.plannedKcal)}`) : null),
+        cal ? h('span', { class: 'muted' }, `~${plannedTotalText(app.state, st)}`) : null),
       st.cell.type === 'meal' ? h('div', { class: 'sub' }, cellName(app.state, st.cell)) : null,
       h('div', { class: 'row', style: 'gap:6px;margin-top:6px' },
         h('button', { class: 'chip ate', onclick: () => { eatAsPlanned(app.state, sel, slot); app.commit(); } }, '✓ Ate as planned'),

@@ -77,6 +77,13 @@ export function suggestFit(state, left) {
 
 export const fmt = n => Math.round(n).toLocaleString('en-US');
 
+/** A total of several kcal values for display: "840", "445 + ?" when some are unknown, "?" when all are. */
+export function totalText(values) {
+  const sum = values.reduce((s, v) => s + kcalOf(v), 0);
+  if (!values.some(v => v == null)) return fmt(sum);
+  return sum > 0 ? `${fmt(sum)} + ?` : '?';
+}
+
 /** kcal for display: '?' when unknown. */
 export const kcalText = k => (k == null ? '?' : fmt(k));
 

@@ -124,3 +124,10 @@ test('null kcal entries count as 0', () => {
   assert.equal(kcalText(null), '?');
   assert.equal(kcalText(1200), '1,200');
 });
+test('totalText marks unknown kcal with ?', async () => {
+  const { totalText } = await import('../src/day.js');
+  assert.equal(totalText([445, 395]), '840');
+  assert.equal(totalText([445, null]), '445 + ?');
+  assert.equal(totalText([null]), '?');
+  assert.equal(totalText([]), '0');
+});
