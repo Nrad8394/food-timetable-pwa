@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PROFILE, foodCell } from './helpers.js';
-import { defaultState, setCell, addLog, setDone } from '../src/state.js';
-import { slotStatus, daySummary, defaultSlot, previewLeft, suggestFit, formatLeft, tickMeal } from '../src/day.js';
+import { PROFILE, foodCell, mealCell } from './helpers.js';
+import { defaultState, setCell, addLog, deleteLog } from '../src/state.js';
+import { slotStatus, daySummary, defaultSlot, previewLeft, suggestFit, formatLeft, eatAsPlanned, kcalText } from '../src/day.js';
 
 const TODAY = '2026-12-09';
 function setup() {
@@ -19,21 +19,27 @@ test('nothing eaten', () => {
   assert.deepEqual(d.saved, { breakfast: 0, lunch: 600, supper: 550 });
   assert.equal(d.left, 800);
 });
-test("logging to lunch shrinks lunch's saving", () => {
+test('logging food to a meal releases its whole estimate', () => {
   const s = setup();
-  log(s, { slot: 'lunch', kcal: 400 });
-  const d = daySummary(s, TODAY, TODAY);
-  assert.equal(d.saved.lunch, 200);
-  assert.equal(d.left, 800);
-  assert.equal(slotStatus(s, TODAY, 'lunch', TODAY).loggedKcal, 400);
+  log(s, { slot: 'supper', kcal: 300 });
+  const st = slotStatus(s, TODAY, 'supper', TODAY);
+  assert.equal(st.eaten, true);
+  assert.equal(st.loggedKcal, 300);
+  assert.equal(daySummary(s, TODAY, TODAY).saved.supper, 0);
 });
-test('done releases the rest', () => {
+test("water near a meal doesn't close it", () => {
   const s = setup();
-  log(s, { slot: 'lunch', kcal: 400 });
-  setDone(s, TODAY, 'lunch', true);
-  const d = daySummary(s, TODAY, TODAY);
-  assert.equal(d.saved.lunch, 0);
-  assert.equal(d.left, 1000);
+  log(s, { slot: 'lunch', foodId: 'water', kcal: 0, ml: 250 });
+  const st = slotStatus(s, TODAY, 'lunch', TODAY);
+  assert.equal(st.eaten, false);
+  assert.equal(st.entries.length, 0);
+  assert.equal(daySummary(s, TODAY, TODAY).saved.lunch, 600);
+});
+test("deleting the meal's food brings the estimate back", () => {
+  const s = setup();
+  const e = log(s, { slot: 'supper', kcal: 300 });
+  deleteLog(s, e.id);
+  assert.equal(daySummary(s, TODAY, TODAY).saved.supper, 550);
 });
 test("other items don't touch meal savings", () => {
   const s = setup();
@@ -53,8 +59,8 @@ test('defaultSlot', () => {
   assert.equal(defaultSlot(s, TODAY, '11:00'), 'other');
   assert.equal(defaultSlot(s, TODAY, '19:00'), 'supper');
   assert.equal(defaultSlot(s, TODAY, '07:30'), 'breakfast');
-  setDone(s, TODAY, 'lunch', true);
-  assert.equal(defaultSlot(s, TODAY, '12:15'), 'other');
+  log(s, { slot: 'lunch', kcal: 400 });
+  assert.equal(defaultSlot(s, TODAY, '12:15'), 'lunch', 'a meal with food still takes more');
 });
 test('water', () => {
   const s = setup();
@@ -69,7 +75,7 @@ test('water', () => {
 test('previewLeft does not mutate', () => {
   const s = setup();
   assert.equal(previewLeft(s, TODAY, TODAY, { slot: 'other', kcal: 250 }), 550);
-  assert.equal(previewLeft(s, TODAY, TODAY, { slot: 'lunch', kcal: 250 }), 800);
+  assert.equal(previewLeft(s, TODAY, TODAY, { slot: 'lunch', kcal: 250 }), 1150, 'logging to lunch releases its whole estimate');
   assert.equal(s.log.length, 0);
 });
 test('suggestFit', () => {
@@ -91,15 +97,30 @@ test('formatLeft negative', () => {
   assert.equal(formatLeft(1350), '1,350 left');
   assert.equal(formatLeft(0), '0 left');
 });
-test('tickMeal logs planned and marks done', () => {
+test('eatAsPlanned logs every item at the meal time', () => {
   const s = setup();
-  const e = tickMeal(s, TODAY, 'supper', '19:40');
-  assert.equal(e.kcal, 550);
-  assert.equal(e.foodId, 'githeri');
-  assert.equal(e.slot, 'supper');
-  assert.equal(s.done[TODAY].supper, true);
-  const w = tickMeal(s, TODAY, 'lunch', '13:05');
+  setCell(s, TODAY, 'supper', mealCell(s, ['ugali'], ['beef-stew']));
+  const es = eatAsPlanned(s, TODAY, 'supper');
+  assert.equal(es.length, 2);
+  assert.deepEqual(es.map(e => [e.time, e.slot, e.foodId, e.sizeName, e.kcal]),
+    [['19:30', 'supper', 'ugali', 'Normal', 445], ['19:30', 'supper', 'beef-stew', 'Normal', 395]]);
+  assert.equal(slotStatus(s, TODAY, 'supper', TODAY).loggedKcal, 840);
+});
+test('eatAsPlanned on a work lunch logs one Work lunch entry', () => {
+  const s = setup();
+  const [w, ...rest] = eatAsPlanned(s, TODAY, 'lunch');
+  assert.equal(rest.length, 0);
   assert.equal(w.name, 'Work lunch');
   assert.equal(w.kcal, 600);
+  assert.equal(w.time, '13:00');
   assert.equal(daySummary(s, TODAY, TODAY).left, 1950 - 1150);
+});
+test('null kcal entries count as 0', () => {
+  const s = setup();
+  log(s, { slot: 'other', kcal: null });
+  const d = daySummary(s, TODAY, TODAY);
+  assert.equal(d.eaten, 0);
+  assert.equal(d.left, 800);
+  assert.equal(kcalText(null), '?');
+  assert.equal(kcalText(1200), '1,200');
 });

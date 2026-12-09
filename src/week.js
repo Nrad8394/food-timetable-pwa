@@ -1,6 +1,8 @@
 import { addDays } from './dates.js';
-import { daySummary } from './day.js';
+import { daySummary, slotStatus } from './day.js';
 import { dayPlannedKcal, openSlots } from './plan.js';
+import { SLOTS } from './state.js';
+import { WATER_ID } from './foods.js';
 import { dailyTarget, weeklyTarget } from './target.js';
 
 /** Numbers for the week strip. under > 0 means under target; negative means over. */
@@ -18,10 +20,16 @@ export function weekSummary(state, weekStartKey, todayKey) {
       const d = daySummary(state, date, todayKey);
       total = d.eaten + d.savedTotal;
       // A past day with nothing logged is unknown (e.g. before install), not a 0 kcal day.
-      if (kind === 'past' && d.entries.length === 0) { total = target; noData = true; }
+      if (kind === 'past' && !d.entries.some(e => e.foodId !== WATER_ID)) { total = target; noData = true; }
     }
-    days.push({ date, kind, total, target, diff: target - total, openSlots: openSlots(state, date), noData });
+    const status = SLOTS.map(slot => slotStatus(state, date, slot, todayKey));
+    days.push({
+      date, kind, total, target, diff: target - total, openSlots: openSlots(state, date), noData,
+      mealsPlanned: status.filter(st => st.cell && st.cell.type !== 'none').length,
+      mealsEaten: status.filter(st => st.eaten).length,
+    });
   }
-  const wt = weeklyTarget(state.profile);
-  return { days, weeklyTarget: wt, under: wt - days.reduce((s, d) => s + d.total, 0) };
+  // Only Monday to today: days still to come haven't happened yet.
+  const under = days.filter(d => d.kind !== 'future').reduce((s, d) => s + d.diff, 0);
+  return { days, weeklyTarget: weeklyTarget(state.profile), under };
 }

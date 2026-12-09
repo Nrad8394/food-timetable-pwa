@@ -38,6 +38,29 @@ test('past days use what was eaten', () => {
   assert.equal(w.days[1].total, 900);
   assert.equal(w.days[1].diff, 1050);
 });
+test('week under ignores future days', () => {
+  const s = setup();
+  for (const d of ['2026-12-10', '2026-12-11']) setCell(s, d, 'supper', foodCell(s, 'githeri'));
+  addLog(s, { date: '2026-12-08', time: '13:00', slot: 'lunch', foodId: null, name: 'X', sizeName: '', kcal: 900, ml: 0 });
+  const w = weekSummary(s, WEEK, TODAY);
+  const [mon, tue, wed] = w.days;
+  assert.equal(w.under, 3 * 1950 - (mon.total + tue.total + wed.total));
+});
+test('a past day with only water counts as no data', () => {
+  const s = setup();
+  addLog(s, { date: '2026-12-08', time: '09:00', slot: 'other', foodId: 'water', name: 'Water', sizeName: 'Glass', kcal: 0, ml: 250 });
+  const w = weekSummary(s, WEEK, TODAY);
+  assert.equal(w.days[1].noData, true);
+  assert.equal(w.days[1].total, 1950);
+});
+test('meals planned and eaten per day', () => {
+  const s = setup();
+  addLog(s, { date: TODAY, time: '07:10', slot: 'breakfast', foodId: 'tea-milk', name: 'Tea', sizeName: 'Cup', kcal: 60, ml: 250 });
+  const w = weekSummary(s, WEEK, TODAY);
+  assert.equal(w.days[2].mealsEaten, 1);
+  assert.equal(w.days[2].mealsPlanned, 2, 'work lunch + supper');
+  assert.equal(w.days[5].mealsPlanned, 0);
+});
 test('over week', () => {
   const base = weekSummary(setup(), WEEK, TODAY).under;
   const s = setup();
