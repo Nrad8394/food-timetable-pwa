@@ -12,7 +12,7 @@ export const PROFILE = { weightKg: 82, heightCm: 175, age: 30, sex: 'male', acti
 const item = (state, foodId, sizeName = 'Normal') => {
   const f = state.foods.find(x => x.id === foodId);
   const sizeIdx = Math.max(0, f.sizes.findIndex(s => s.name === sizeName));
-  return { foodId, sizeIdx, name: f.name, kcal: f.sizes[sizeIdx].kcal };
+  return { foodId, sizeIdx, sizeName: f.sizes[sizeIdx].name, name: f.name, kcal: f.sizes[sizeIdx].kcal };
 };
 /** A plan cell of several foods: mealCell(state, ['ugali'], ['beef-stew', 'Large']). */
 export const mealCell = (state, ...pairs) => ({ type: 'meal', items: pairs.map(([id, size]) => item(state, id, size)) });

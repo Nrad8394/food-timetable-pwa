@@ -1,20 +1,32 @@
-import { SLOTS, findFood } from './state.js';
+import { SLOTS, findFood, setCell, kcalOf } from './state.js';
 import { addDays, weekdayIso } from './dates.js';
 
 /** The cell that applies to a slot: stored, or the workday-lunch default. null = not planned. */
 export function effectiveCell(state, date, slot) {
   const stored = state.plans[date]?.[slot];
-  if (stored) return stored.type === 'empty' ? null : stored;
+  if (stored) return stored.type === 'empty' || (stored.type === 'meal' && !stored.items?.length) ? null : stored;
   if (slot === 'lunch' && state.settings.workDays.includes(weekdayIso(date))) return { type: 'work' };
   return null;
+}
+
+/** A meal cell's items, resolved against the current foods (name, size, kcal); the snapshot if a food is gone. */
+export function cellItems(state, cell) {
+  if (cell?.type !== 'meal' || !Array.isArray(cell.items)) return [];
+  return cell.items.map(it => {
+    const food = findFood(state, it.foodId);
+    if (!food) return { ...it };
+    let size = it.sizeName != null ? food.sizes.find(s => s.name === it.sizeName) : null;
+    size ??= food.sizes[it.sizeIdx];
+    return size
+      ? { ...it, name: food.name, sizeIdx: food.sizes.indexOf(size), sizeName: size.name, kcal: size.kcal, ml: size.ml ?? 0 }
+      : { ...it, name: food.name };
+  });
 }
 
 export function cellKcal(state, cell) {
   if (!cell) return 0;
   if (cell.type === 'work') return state.settings.workLunchKcal;
-  if (cell.type !== 'food') return 0;
-  const size = findFood(state, cell.foodId)?.sizes[cell.sizeIdx];
-  return size ? size.kcal : cell.kcal;
+  return cellItems(state, cell).reduce((sum, it) => sum + kcalOf(it), 0);
 }
 
 /** Display name for a cell. */
@@ -22,8 +34,24 @@ export function cellName(state, cell) {
   if (!cell) return '';
   if (cell.type === 'work') return 'Work lunch';
   if (cell.type === 'none') return 'None';
-  if (cell.type !== 'food') return '';
-  return findFood(state, cell.foodId)?.name ?? cell.name;
+  return cellItems(state, cell).map(it => it.name).join(', ');
+}
+
+/** Add a food to a slot's plan. An empty, None or Work cell becomes a meal first. */
+export function addCellItem(state, date, slot, item) {
+  const cell = effectiveCell(state, date, slot);
+  const items = cell?.type === 'meal' ? [...cell.items] : [];
+  setCell(state, date, slot, { type: 'meal', items: [...items, item] });
+}
+
+/** Remove one food. Removing the last clears the slot (a workday lunch stays empty, not Work). */
+export function removeCellItem(state, date, slot, index) {
+  const cell = effectiveCell(state, date, slot);
+  if (cell?.type !== 'meal') return;
+  const items = cell.items.filter((_, i) => i !== index);
+  if (items.length) { setCell(state, date, slot, { type: 'meal', items }); return; }
+  setCell(state, date, slot, null);
+  if (effectiveCell(state, date, slot)) setCell(state, date, slot, { type: 'empty' });
 }
 
 export function dayPlannedKcal(state, date) {
