@@ -1,11 +1,11 @@
 import { h, fill, SLOT_LABEL } from './dom.js';
 import { shareOrDownload, pickFile } from './files.js';
-import { SLOTS, setCell, upsertFood } from '../state.js';
-import { effectiveCell, cellKcal, cellName, copyWeek, clearWeek, weekPlannedTotal } from '../plan.js';
+import { SLOTS, setCell, upsertFood, caloriesOn } from '../state.js';
+import { effectiveCell, cellKcal, cellItems, addCellItem, removeCellItem, copyWeek, clearWeek, weekPlannedTotal } from '../plan.js';
 import { weeklyTarget } from '../target.js';
 import { makePlan, readPlan, applyPlan } from '../backup.js';
 import { weekStart, addDays, parseKey, weekdayIso } from '../dates.js';
-import { fmt } from '../day.js';
+import { fmt, kcalText } from '../day.js';
 import { WATER_ID } from '../foods.js';
 
 const DAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -51,9 +51,9 @@ export function renderPlan(app) {
       h('button', { class: 'iconbtn', 'aria-label': 'Next week', onclick: () => setOpts({ weekStart: addDays(ws, 7), msg: null }) }, '›')),
     msg ? h('div', { class: msg.error ? 'error' : 'notice' }, msg.text) : null,
     grid,
-    h('div', { class: 'spread', style: 'margin-top:12px' },
+    caloriesOn(state) ? h('div', { class: 'spread', style: 'margin-top:12px' },
       h('span', { class: 'muted' }, 'Planned'),
-      h('b', { class: total <= target ? 'under' : 'over' }, `${fmt(total)} / ${fmt(target)}`)),
+      h('b', { class: total <= target ? 'under' : 'over' }, `${fmt(total)} / ${fmt(target)}`)) : null,
     h('div', { class: 'actions' },
       h('button', { class: 'btn', onclick: () => {
         if (!isEmptyWeek && !confirm('Replace this week’s plan with last week’s?')) return;
@@ -81,16 +81,22 @@ export function renderPlan(app) {
 
 function cellButton(app, date, slot) {
   const state = app.state;
+  const cal = caloriesOn(state);
   const cell = effectiveCell(state, date, slot);
   const open = () => openCellPicker(app, date, slot);
+  const k = () => (cal ? h('span', { class: 'k' }, `~${fmt(cellKcal(state, cell))}`) : null);
   if (!cell) return h('button', { class: 'cell empty', 'aria-label': `Plan ${SLOT_LABEL[slot]}`, onclick: open }, '+');
   if (cell.type === 'none') return h('button', { class: 'cell none', onclick: open }, '— none');
-  if (cell.type === 'work') return h('button', { class: 'cell work', onclick: open }, 'Work', h('span', { class: 'k' }, `~${fmt(cellKcal(state, cell))}`));
-  return h('button', { class: 'cell', onclick: open }, cellName(state, cell), h('span', { class: 'k' }, `~${fmt(cellKcal(state, cell))}`));
+  if (cell.type === 'work') return h('button', { class: 'cell work', onclick: open }, 'Work', k());
+  const items = cellItems(state, cell);
+  return h('button', { class: 'cell', onclick: open },
+    items[0].name, items.length > 1 ? h('span', { class: 'more' }, ` +${items.length - 1}`) : null, k());
 }
 
+/** Pick what's planned for one slot: several foods, or None / Work lunch. Stays open while adding foods. */
 function openCellPicker(app, date, slot) {
   const state = app.state;
+  const cal = caloriesOn(state);
   const overlay = document.getElementById('overlay');
   const close = () => overlay.replaceChildren();
   const sheet = h('div', { class: 'sheet', role: 'dialog' });
@@ -98,22 +104,42 @@ function openCellPicker(app, date, slot) {
   const ui = { query: '', food: null, newDish: null };
   const isWorkday = state.settings.workDays.includes(weekdayIso(date));
   const set = cell => { setCell(state, date, slot, cell); close(); app.commit(); };
-  const pickSize = (food, i) => set({ type: 'food', foodId: food.id, sizeIdx: i, name: food.name, kcal: food.sizes[i].kcal });
+  const changed = () => { app.commit(); draw(); };
+  const addSize = (food, i) => {
+    const size = food.sizes[i];
+    addCellItem(state, date, slot, { foodId: food.id, sizeIdx: i, sizeName: size.name, name: food.name, kcal: size.kcal ?? null });
+    ui.food = null; ui.query = '';
+    changed();
+  };
   const title = `${DAY_SHORT[weekdayIso(date) - 1]} ${parseKey(date).getDate()} · ${SLOT_LABEL[slot]}`;
 
   function drawNewDish() {
     const d = ui.newDish;
     const save = h('button', { class: 'btn primary grow', onclick: () => {
-      const food = upsertFood(state, { name: d.name.trim(), kind: 'dish', sizes: [{ name: 'Plate', kcal: Number(d.kcal) }] });
-      pickSize(food, 0);
+      const kcal = d.kcal === '' || d.kcal == null ? null : Number(d.kcal);
+      const food = upsertFood(state, { name: d.name.trim(), kind: 'dish', sizes: [{ name: 'Plate', kcal }] });
+      ui.newDish = null;
+      addSize(food, 0);
     } }, 'Save dish');
-    const check = () => { save.disabled = !(d.name.trim() && Number(d.kcal) > 0); };
+    // kcal is needed with calories on; optional (unknown) with calories off.
+    const check = () => { save.disabled = !(d.name.trim() && (Number(d.kcal) > 0 || (!cal && d.kcal === ''))); };
     fill(sheet, h('div', { class: 'grab' }), h('b', null, 'New dish'),
-      h('p', { class: 'muted small' }, 'A meal you cook, like “Rice + ndengu”. Enter rough kcal for a normal plate.'),
+      h('p', { class: 'muted small' }, cal ? 'A meal you cook, like “Rice + ndengu”. Enter rough kcal for a normal plate.' : 'A meal you cook, like “Rice + ndengu”.'),
       h('label', { class: 'field' }, h('span', null, 'Name'), h('input', { class: 'input', value: d.name, oninput: e => { d.name = e.target.value; check(); } })),
-      h('label', { class: 'field' }, h('span', null, 'kcal per normal plate'), h('input', { class: 'input', type: 'number', inputmode: 'numeric', value: d.kcal, oninput: e => { d.kcal = e.target.value; check(); } })),
+      cal ? h('label', { class: 'field' }, h('span', null, 'kcal per normal plate'), h('input', { class: 'input', type: 'number', inputmode: 'numeric', value: d.kcal, oninput: e => { d.kcal = e.target.value; check(); } })) : null,
       h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn ghost', onclick: () => { ui.newDish = null; draw(); } }, 'Back'), save));
     check();
+  }
+
+  function currentItems() {
+    const cell = effectiveCell(state, date, slot);
+    const items = cellItems(state, cell);
+    if (!items.length) return null;
+    return h('div', { class: 'items' }, items.map((it, i) => h('div', { class: 'item' },
+      h('span', { class: 'grow' }, it.name, it.sizeName ? h('span', { class: 'muted small' }, ` · ${it.sizeName}`) : null),
+      cal ? h('span', { class: 'muted' }, kcalText(it.kcal)) : null,
+      h('button', { class: 'iconbtn', 'aria-label': `Remove ${it.name}`, onclick: () => { removeCellItem(state, date, slot, i); changed(); } }, '×'))),
+      cal ? h('div', { class: 'spread small' }, h('span', { class: 'muted' }, 'Total'), h('b', null, `~${fmt(cellKcal(state, cell))}`)) : null);
   }
 
   function draw() {
@@ -125,23 +151,24 @@ function openCellPicker(app, date, slot) {
         .filter(f => !f.hidden && f.id !== WATER_ID && (!q || f.name.toLowerCase().includes(q)))
         .sort((a, b) => (a.kind === 'dish' ? 0 : 1) - (b.kind === 'dish' ? 0 : 1) || a.name.localeCompare(b.name));
       fill(list, ...foods.slice(0, 80).map(f => h('button', {
-        onclick: () => { if (f.sizes.length === 1) pickSize(f, 0); else { ui.food = f; draw(); sheet.scrollTop = 0; } },
+        onclick: () => { if (f.sizes.length === 1) addSize(f, 0); else { ui.food = f; draw(); sheet.scrollTop = 0; } },
       },
         h('span', null, f.name, f.kind === 'dish' ? h('span', { class: 'muted small' }, ' · dish') : ''),
-        h('span', { class: 'muted' }, f.sizes.length > 1 ? `${fmt(f.sizes[0].kcal)}–${fmt(f.sizes.at(-1).kcal)}` : fmt(f.sizes[0].kcal)))));
+        cal ? h('span', { class: 'muted' }, f.sizes.length > 1 ? `${kcalText(f.sizes[0].kcal)}–${kcalText(f.sizes.at(-1).kcal)}` : kcalText(f.sizes[0].kcal)) : null)));
     };
     drawList();
-    fill(sheet, 
+    fill(sheet,
       h('div', { class: 'grab' }),
-      h('b', null, title),
+      h('div', { class: 'spread' }, h('b', null, title), h('button', { class: 'btn', onclick: close }, 'Done')),
+      currentItems(),
       h('div', { class: 'row', style: 'flex-wrap:wrap;gap:0;margin:8px 0' },
         h('button', { class: 'chip', onclick: () => set({ type: 'none' }) }, '— None'),
-        slot === 'lunch' ? h('button', { class: 'chip', onclick: () => set({ type: 'work' }) }, `Work lunch ~${fmt(state.settings.workLunchKcal)}`) : null,
+        slot === 'lunch' ? h('button', { class: 'chip', onclick: () => set({ type: 'work' }) }, cal ? `Work lunch ~${fmt(state.settings.workLunchKcal)}` : 'Work lunch') : null,
         h('button', { class: 'chip', onclick: () => set(slot === 'lunch' && isWorkday ? { type: 'empty' } : null) }, 'Clear'),
         h('button', { class: 'chip', onclick: () => { ui.newDish = { name: ui.query, kcal: '' }; draw(); } }, '+ New dish')),
-      ui.food ? h('div', null, h('div', { class: 'lbl', style: 'margin:8px 0 2px' }, ui.food.name),
-        h('div', { class: 'sizes' }, ui.food.sizes.map((s, i) => h('button', { onclick: () => pickSize(ui.food, i) }, s.name, h('b', null, fmt(s.kcal)))))) : null,
-      h('input', { class: 'search', type: 'search', placeholder: '🔍 Search your foods and dishes…', value: ui.query, style: 'margin-top:12px',
+      ui.food ? h('div', null, h('div', { class: 'lbl', style: 'margin:8px 0 2px' }, `Add ${ui.food.name.toLowerCase()}`),
+        h('div', { class: 'sizes' }, ui.food.sizes.map((sz, i) => h('button', { onclick: () => addSize(ui.food, i) }, sz.name, cal ? h('b', null, kcalText(sz.kcal)) : null)))) : null,
+      h('input', { class: 'search', type: 'search', placeholder: '🔍 Add a food or dish…', value: ui.query, style: 'margin-top:12px',
         oninput: e => { ui.query = e.target.value; drawList(); } }),
       list);
   }
@@ -160,7 +187,7 @@ async function importFlow(app, setOpts, close) {
   const overlay = document.getElementById('overlay');
   const sheet = h('div', { class: 'sheet', role: 'dialog' });
   fill(overlay, h('div', { class: 'scrim', onclick: close }), sheet);
-  const label = c => !c ? '' : c.type === 'none' ? '— none' : c.type === 'work' ? 'Work' : `${c.name} ~${fmt(c.kcal)}`;
+  const label = c => !c ? '' : c.type === 'none' ? '— none' : c.type === 'work' ? 'Work' : c.items.map(it => it.name).join(', ');
   fill(sheet, 
     h('div', { class: 'grab' }),
     h('b', null, `Plan for ${weekLabel(plan.weekStart)}`),
@@ -171,7 +198,9 @@ async function importFlow(app, setOpts, close) {
     h('div', { class: 'lbl', style: 'margin:14px 0 6px' }, 'Which meals to take'),
     h('div', { class: 'row' }, SLOTS.map(s => h('label', { class: 'row small' },
       h('input', { type: 'checkbox', checked: chosen.has(s), onchange: e => { if (e.target.checked) chosen.add(s); else chosen.delete(s); } }), SLOT_LABEL[s]))),
-    h('p', { class: 'muted small' }, 'Only the ticked meals are replaced. Calories come from your own dish list where you have the same dish.'),
+    h('p', { class: 'muted small' }, caloriesOn(app.state)
+      ? 'Only the ticked meals are replaced. Calories come from your own dish list where you have the same dish.'
+      : 'Only the ticked meals are replaced.'),
     h('div', { class: 'row', style: 'margin-top:10px' },
       h('button', { class: 'btn ghost', onclick: close }, 'Cancel'),
       h('button', { class: 'btn primary grow', onclick: () => {

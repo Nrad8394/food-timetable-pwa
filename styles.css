@@ -203,3 +203,9 @@ h2 { font-size: 17px; margin: 18px 0 8px; }
 .topbar h1 { margin: 0; flex: 1; }
 .btn:disabled { opacity: .45; cursor: default; }
 .choice.two { grid-template-columns: 1fr 1fr; }
+
+/* plan cell picker: current foods */
+.items { margin: 8px 0 4px; border: 1px solid var(--line); border-radius: 11px; padding: 4px 10px; }
+.items .item { display: flex; align-items: center; gap: 8px; font-size: 14px; padding: 2px 0; border-bottom: 1px solid var(--line); }
+.items .spread { padding: 6px 0 2px; }
+.cell .more { color: var(--muted); font-size: 11px; }
