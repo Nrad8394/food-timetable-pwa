@@ -1,12 +1,11 @@
 import { load, save, defaultState } from './state.js';
 import { dateKey, nowTime, followToday } from './dates.js';
-import { renderSetup } from './ui/setup.js';
 import { renderHome } from './ui/home.js';
 import { renderPlan } from './ui/plan.js';
 import { renderSettings } from './ui/settings.js';
 import { renderFoods } from './ui/foods.js';
 
-const VIEWS = { setup: renderSetup, home: renderHome, plan: renderPlan, settings: renderSettings, foods: renderFoods };
+const VIEWS = { home: renderHome, plan: renderPlan, settings: renderSettings, foods: renderFoods };
 
 // ?today=YYYY-MM-DD&now=HH:MM pins the clock, for checking the app on a set day.
 const params = new URLSearchParams(location.search);
@@ -59,8 +58,7 @@ export function closeOverlay() {
 function render() {
   checkRollover();
   const main = document.getElementById('app');
-  const view = app.state.profile ? app.view : 'setup';
-  main.replaceChildren(VIEWS[view](app));
+  main.replaceChildren((VIEWS[app.view] || VIEWS.home)(app));
 }
 
 // Midnight rollover: if the app stays open past midnight, move to the new day,

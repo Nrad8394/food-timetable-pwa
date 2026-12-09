@@ -1,9 +1,9 @@
 import { h, ringGradient, SLOT_LABEL, SLOT_COLOR } from './dom.js';
 import { openLogSheet } from './logSheet.js';
 import { weekSummary } from '../week.js';
-import { daySummary, slotStatus, tickMeal, formatLeft, fmt } from '../day.js';
+import { daySummary, slotStatus, eatAsPlanned, formatLeft, fmt, kcalText } from '../day.js';
 import { cellName } from '../plan.js';
-import { SLOTS, addLog, setDone } from '../state.js';
+import { SLOTS, addLog, caloriesOn } from '../state.js';
 import { weekStart, addDays, parseKey, timeToMin } from '../dates.js';
 import { WATER_ID } from '../foods.js';
 
@@ -16,12 +16,13 @@ export function renderHome(app) {
   const ws = weekStart(sel);
   const week = weekSummary(app.state, ws, today);
   const day = daySummary(app.state, sel, today);
+  const cal = caloriesOn(app.state);
 
   return h('div', null,
-    header(app, week, ws, today),
+    header(app, week, ws, today, cal),
     openNote(week),
-    strip(app, week, today),
-    plate(day, sel),
+    strip(app, week, today, cal),
+    cal ? plate(day, sel) : h('div', { class: 'dayname' }, dayTitle(sel, today)),
     waterBar(day),
     timeline(app, day, sel, today),
     h('button', { class: 'waterbtn', 'aria-label': 'Add a glass of water', onclick: () => addWater(app, sel, today) }, '+ 💧 glass'),
@@ -29,7 +30,13 @@ export function renderHome(app) {
   );
 }
 
-function header(app, week, ws, today) {
+function dayTitle(sel, today) {
+  const d = parseKey(sel);
+  const name = d.toLocaleString('en-US', { weekday: 'long' });
+  return sel === today ? `Today · ${name}` : `${name} ${d.getDate()} ${d.toLocaleString('en-US', { month: 'short' })}`;
+}
+
+function header(app, week, ws, today, cal) {
   const thisWeek = ws === weekStart(today);
   const label = thisWeek ? 'This week' : `Week of ${parseKey(ws).getDate()} ${parseKey(ws).toLocaleString('en-US', { month: 'short' })}`;
   const u = week.under;
@@ -39,7 +46,9 @@ function header(app, week, ws, today) {
       h('button', { class: 'iconbtn', 'aria-label': 'Previous week', onclick: move(-1) }, '‹'),
       h('span', { class: 'lbl' }, label),
       h('button', { class: 'iconbtn', 'aria-label': 'Next week', onclick: move(1) }, '›')),
-    h('span', { class: u >= 0 ? 'under' : 'over', style: 'font-weight:600' }, u >= 0 ? `${fmt(u)} under` : `${fmt(-u)} over`),
+    cal
+      ? h('span', { class: u >= 0 ? 'under' : 'over', style: 'font-weight:600' }, `${fmt(Math.abs(u))} ${u >= 0 ? 'under' : 'over'} so far`)
+      : h('span'),
     h('div', { class: 'row', style: 'gap:0' },
       h('button', { class: 'linkbtn', onclick: () => app.go('plan', { weekStart: ws }) }, 'Plan ›'),
       h('button', { class: 'iconbtn', 'aria-label': 'Settings', onclick: () => app.go('settings') }, '⚙')),
@@ -51,10 +60,15 @@ function openNote(week) {
   return open > 0 ? h('div', { class: 'muted small', style: 'text-align:center' }, `${open} meal${open === 1 ? '' : 's'} not planned yet`) : null;
 }
 
-function strip(app, week, today) {
+function strip(app, week, today, cal) {
   return h('div', { class: 'week' }, week.days.map((d, i) => {
     let ring, note;
-    if (d.kind === 'past' && d.noData) {
+    if (!cal) {
+      // Timetable view: how many of the 3 meals are eaten (past, today) or planned (future).
+      const n = d.kind === 'future' ? d.mealsPlanned : d.mealsEaten;
+      ring = ringGradient([{ value: n, color: d.kind === 'future' ? 'var(--planned)' : 'var(--green)' }], SLOTS.length);
+      note = h('span', { class: 'muted' }, `${n}/${SLOTS.length}`);
+    } else if (d.kind === 'past' && d.noData) {
       ring = 'var(--empty)';
       note = h('span', { class: 'muted' }, '—');
     } else if (d.kind === 'past') {
@@ -99,33 +113,41 @@ function waterBar(day) {
   const t = day.waterTargetMl || 2500;
   const plain = Math.min(100, (day.plainWaterMl / t) * 100);
   const drinks = Math.min(100 - plain, ((day.waterMl - day.plainWaterMl) / t) * 100);
-  return h('div', { class: 'water', title: `${fmt(day.waterMl - day.plainWaterMl)} ml from drinks` },
-    '💧',
-    h('div', { class: 'wb' },
-      h('span', { style: `width:${plain}%;background:var(--water)` }),
-      h('span', { style: `width:${drinks}%;background:var(--water-drinks)` })),
-    `${(day.waterMl / 1000).toFixed(1)} / ${(t / 1000).toFixed(1)} L`);
+  const fromDrinks = day.waterMl - day.plainWaterMl;
+  return h('div', null,
+    h('div', { class: 'water' },
+      '💧',
+      h('div', { class: 'wb' },
+        h('span', { style: `width:${plain}%;background:var(--water)` }),
+        h('span', { style: `width:${drinks}%;background:var(--water-drinks)` })),
+      `${(day.waterMl / 1000).toFixed(1)} / ${(t / 1000).toFixed(1)} L`),
+    fromDrinks > 0 ? h('div', { class: 'muted small waternote' }, `${fmt(fromDrinks)} ml from drinks`) : null);
 }
 
 function timeline(app, day, sel, today) {
-  const items = day.entries.map(e => ({ time: e.time, kind: 'log', e }));
+  const cal = caloriesOn(app.state);
+  const mealTimes = app.state.settings.mealTimes;
+  const items = [];
   for (const slot of SLOTS) {
     const st = slotStatus(app.state, sel, slot, today);
-    if (st.cell && !st.done && st.cell.type !== 'none') {
-      items.push({ time: app.state.settings.mealTimes[slot], kind: 'plan', slot, st });
-    }
+    if (sel < today && !st.eaten && !st.cell) continue; // nothing planned or eaten on a past day
+    items.push({ time: mealTimes[slot], kind: 'meal', slot, st });
   }
-  items.sort((a, b) => a.time.localeCompare(b.time) || (a.kind === 'log' ? -1 : 1));
+  // Snacks, drinks and water between meals are their own small cards.
+  for (const e of day.entries) {
+    if (e.slot === 'other' || e.foodId === WATER_ID) items.push({ time: e.time, kind: 'log', e });
+  }
+  items.sort((a, b) => a.time.localeCompare(b.time) || (a.kind === 'meal' ? -1 : 1));
 
   const rows = [];
   const nowMin = timeToMin(app.now());
   let nowPlaced = sel !== today;
   for (const it of items) {
     if (!nowPlaced && timeToMin(it.time) > nowMin) { rows.push(nowMarker(app)); nowPlaced = true; }
-    rows.push(it.kind === 'log' ? logRow(app, it.e) : planRow(app, it, sel, today));
+    rows.push(it.kind === 'log' ? logRow(app, it.e, cal) : mealCard(app, it, sel, cal));
   }
   if (!nowPlaced) rows.push(nowMarker(app));
-  if (items.length === 0) rows.push(h('div', { class: 'emptyday' }, 'Nothing logged or planned yet.'));
+  if (items.length === 0) rows.push(h('div', { class: 'emptyday' }, 'Nothing eaten or planned.'));
   return h('div', { class: 'tl' }, rows);
 }
 
@@ -133,33 +155,46 @@ function nowMarker(app) {
   return h('div', { class: 'now' }, `● NOW ${app.now()}`);
 }
 
-function logRow(app, e) {
-  const dot = SLOT_COLOR[e.slot] || 'var(--accent)';
-  const sub = [e.sizeName, e.ml && !/ml$/.test(e.sizeName) ? `${fmt(e.ml)} ml` : '', e.slot !== 'other' ? SLOT_LABEL[e.slot] : ''].filter(Boolean).join(' · ');
-  return h('div', { class: 'ev', style: `--dot:${dot}` },
+const entrySub = e => [e.sizeName, e.ml && !/ml$/.test(e.sizeName || '') ? `${fmt(e.ml)} ml` : ''].filter(Boolean).join(' · ');
+
+function logRow(app, e, cal) {
+  const sub = entrySub(e);
+  return h('div', { class: 'ev', style: `--dot:${e.foodId === WATER_ID ? 'var(--water)' : 'var(--accent)'}` },
     h('span', { class: 't' }, e.time),
     h('button', { class: 'tc', onclick: () => openLogSheet(app, { date: e.date, entryId: e.id }) },
       h('div', { class: 'grow' }, h('div', null, e.name), sub && h('div', { class: 'sub' }, sub)),
-      h('b', null, fmt(e.kcal))));
+      cal && e.foodId !== WATER_ID ? h('b', null, kcalText(e.kcal)) : null));
 }
 
-function planRow(app, it, sel, today) {
-  const { slot, st } = it;
-  const name = cellName(app.state, st.cell);
-  const remaining = Math.max(0, st.plannedKcal - st.loggedKcal);
-  const sub = st.loggedKcal > 0 ? `${SLOT_LABEL[slot]} · ${fmt(st.loggedKcal)} logged so far` : `${SLOT_LABEL[slot]} · planned`;
-  const tickTime = sel === today ? app.now() : app.state.settings.mealTimes[slot];
-  return h('div', { class: 'ev', style: `--dot:${SLOT_COLOR[slot]}` },
-    h('span', { class: 't' }, it.time),
-    h('div', { class: 'tc planned' },
-      st.loggedKcal === 0
-        ? h('button', { class: 'tick', 'aria-label': `Ate ${name} as planned`, onclick: () => { tickMeal(app.state, sel, slot, tickTime); app.commit(); } }, '✓')
-        : null,
-      h('button', { class: 'grow', style: 'border:0;background:none;text-align:left;padding:0', onclick: () => openLogSheet(app, { date: sel, slot }) },
-        h('div', null, name), h('div', { class: 'sub' }, sub)),
-      st.loggedKcal > 0
-        ? h('button', { class: 'donebtn', onclick: () => { setDone(app.state, sel, slot, true); app.commit(); } }, 'Done')
-        : h('span', { class: 'muted' }, `~${fmt(remaining)}`)));
+/** One card per meal: its foods if eaten, its plan if not, or a row to add food. */
+function mealCard(app, { slot, st, time }, sel, cal) {
+  const label = SLOT_LABEL[slot];
+  const add = h('button', { class: 'linkbtn addfood', onclick: () => openLogSheet(app, { date: sel, slot }) }, '+ add food');
+  let card;
+  if (st.eaten) {
+    card = h('div', { class: 'tc meal' },
+      h('div', { class: 'mhead' }, h('b', null, label), cal ? h('b', null, fmt(st.loggedKcal)) : null),
+      st.entries.map(e => h('button', { class: 'mrow', onclick: () => openLogSheet(app, { date: e.date, entryId: e.id }) },
+        h('span', { class: 'grow' }, e.name, entrySub(e) ? h('span', { class: 'sub' }, ` · ${entrySub(e)}`) : null),
+        cal ? h('span', { class: 'k' }, kcalText(e.kcal)) : null)),
+      add);
+  } else if (st.cell?.type === 'none') {
+    card = h('div', { class: 'tc meal planned' },
+      h('div', { class: 'mhead' }, h('span', null, `${label} · skipped`)), add);
+  } else if (st.cell) {
+    const title = st.cell.type === 'work' ? 'Work lunch' : label;
+    card = h('div', { class: 'tc meal planned' },
+      h('div', { class: 'mhead' }, h('span', null, h('b', null, title), h('span', { class: 'sub' }, ' · planned')),
+        cal ? h('span', { class: 'muted' }, `~${fmt(st.plannedKcal)}`) : null),
+      st.cell.type === 'meal' ? h('div', { class: 'sub' }, cellName(app.state, st.cell)) : null,
+      h('div', { class: 'row', style: 'gap:6px;margin-top:6px' },
+        h('button', { class: 'chip ate', onclick: () => { eatAsPlanned(app.state, sel, slot); app.commit(); } }, '✓ Ate as planned'),
+        add));
+  } else {
+    card = h('button', { class: 'tc meal emptymeal', onclick: () => openLogSheet(app, { date: sel, slot }) },
+      h('span', null, label), h('span', { class: 'addfood' }, '+ add food'));
+  }
+  return h('div', { class: 'ev', style: `--dot:${SLOT_COLOR[slot]}` }, h('span', { class: 't' }, time), card);
 }
 
 function addWater(app, sel, today) {

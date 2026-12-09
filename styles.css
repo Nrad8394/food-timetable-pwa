@@ -134,7 +134,19 @@ h2 { font-size: 17px; margin: 18px 0 8px; }
   border: 1.5px solid var(--planned); background: #fff; border-radius: 50%; width: 30px; height: 30px; flex: none;
   color: var(--green); font-weight: 700;
 }
-.donebtn { border: 0; background: var(--chip); border-radius: 12px; padding: 5px 9px; font-size: 12px; flex: none; }
+/* meal cards */
+.tc.meal { display: block; }
+.mhead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.mrow { display: flex; width: 100%; border: 0; background: none; padding: 5px 0; text-align: left; font-size: 14px; border-top: 1px solid var(--line); }
+.mrow:first-of-type { margin-top: 4px; }
+.mrow .k { color: var(--muted); }
+.mrow .sub { font-size: 12px; color: var(--muted); }
+.addfood { color: var(--accent); font-size: 13px; }
+.linkbtn.addfood { padding: 4px 0 0; }
+.chip.ate { color: var(--green); font-weight: 600; }
+.tc.emptymeal { display: flex; justify-content: space-between; background: transparent; box-shadow: none; border: 1px solid var(--line); color: var(--muted); padding: 6px 11px; }
+.dayname { font-weight: 600; margin: 14px 0 6px; }
+.waternote { margin: -10px 0 12px 24px; }
 .now { font-size: 10px; color: var(--accent); margin: 0 0 9px -21px; letter-spacing: .1em; font-weight: 700; }
 .emptyday { color: var(--muted); font-size: 14px; padding: 8px 0; }
 
