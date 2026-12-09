@@ -7,30 +7,63 @@ const clone = x => JSON.parse(JSON.stringify(x));
 
 export function defaultState() {
   return {
-    version: 1,
+    version: 2,
     profile: null,
     settings: {
       mealTimes: { breakfast: '07:00', lunch: '13:00', supper: '19:30' },
       workDays: [1, 2, 3, 4, 5],
       workLunchKcal: 600,
+      trackCalories: false,
+      waterTargetMl: 2500,
       lastBackupAt: null,
     },
     foods: clone(STARTER_FOODS),
     plans: {},
     log: [],
-    done: {},
   };
+}
+
+/** Version 1 → 2: one-food plan cells become meals, "done" flags go, calories stay on for existing profiles. */
+function upgradeV1(raw) {
+  const s = { ...raw, settings: { ...(raw.settings || {}) } };
+  const plans = {};
+  for (const [date, day] of Object.entries(raw.plans && typeof raw.plans === 'object' ? raw.plans : {})) {
+    if (!day || typeof day !== 'object') continue;
+    plans[date] = {};
+    for (const [slot, c] of Object.entries(day)) {
+      if (c?.type === 'food') {
+        plans[date][slot] = { type: 'meal', items: [{ foodId: c.foodId, sizeIdx: c.sizeIdx, name: c.name, kcal: c.kcal }] };
+      } else if (c) plans[date][slot] = c;
+    }
+  }
+  s.plans = plans;
+  delete s.done;
+  s.settings.trackCalories = !!raw.profile;
+  if (s.settings.waterTargetMl == null) s.settings.waterTargetMl = raw.profile?.waterTargetMl ?? 2500;
+  s.version = 2;
+  return s;
+}
+
+export function caloriesOn(state) {
+  return !!state.settings?.trackCalories;
+}
+
+/** kcal of an entry, size or number; unknown (null) counts as 0. */
+export function kcalOf(x) {
+  return Number(x !== null && typeof x === 'object' ? x.kcal : x) || 0;
 }
 
 /** Fill in anything a stored state is missing, so older saves keep working. */
 export function normalize(raw) {
+  if (raw.version !== 2) raw = upgradeV1(raw);
   const d = defaultState();
   const s = { ...d, ...raw };
   s.settings = { ...d.settings, ...(raw.settings || {}) };
   s.settings.mealTimes = { ...d.settings.mealTimes, ...(raw.settings?.mealTimes || {}) };
   if (!Array.isArray(s.foods) || s.foods.length === 0) s.foods = d.foods;
   for (const k of ['log']) if (!Array.isArray(s[k])) s[k] = [];
-  for (const k of ['plans', 'done']) if (!s[k] || typeof s[k] !== 'object') s[k] = {};
+  if (!s.plans || typeof s.plans !== 'object') s.plans = {};
+  if (!Array.isArray(s.settings.workDays)) s.settings.workDays = d.settings.workDays;
   return s;
 }
 
@@ -68,41 +101,23 @@ export function addLog(state, entry) {
 }
 export function updateLog(state, id, patch) {
   const e = state.log.find(x => x.id === id);
-  if (!e) return e;
-  const before = { date: e.date, slot: e.slot };
-  Object.assign(e, patch, { id });
-  releaseDoneIfEmpty(state, before.date, before.slot);
+  if (e) Object.assign(e, patch, { id });
   return e;
 }
 export function deleteLog(state, id) {
-  const e = state.log.find(x => x.id === id);
   state.log = state.log.filter(x => x.id !== id);
-  if (e) releaseDoneIfEmpty(state, e.date, e.slot);
-}
-/** A meal marked done with nothing left logged to it goes back to planned (undo a mis-tap). */
-function releaseDoneIfEmpty(state, date, slot) {
-  if (!state.done[date]?.[slot]) return;
-  if (!state.log.some(x => x.date === date && x.slot === slot)) setDone(state, date, slot, false);
 }
 export function entriesFor(state, date) {
   return state.log.filter(e => e.date === date).sort((a, b) => a.time.localeCompare(b.time));
 }
 
-// ---- plan cells and done flags ----
+// ---- plan cells ----
 export function setCell(state, date, slot, cell) {
   if (cell) {
     (state.plans[date] ||= {})[slot] = cell;
   } else if (state.plans[date]) {
     delete state.plans[date][slot];
     if (Object.keys(state.plans[date]).length === 0) delete state.plans[date];
-  }
-}
-export function setDone(state, date, slot, on) {
-  if (on) {
-    (state.done[date] ||= {})[slot] = true;
-  } else if (state.done[date]) {
-    delete state.done[date][slot];
-    if (Object.keys(state.done[date]).length === 0) delete state.done[date];
   }
 }
 

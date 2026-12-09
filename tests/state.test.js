@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { memStorage } from './helpers.js';
+import { memStorage, v1State } from './helpers.js';
 import {
   defaultState, load, save, STORAGE_KEY, addLog, updateLog, deleteLog, entriesFor,
-  setCell, setDone, findFood, upsertFood, setFoodHidden, deleteFood,
+  setCell, findFood, upsertFood, setFoodHidden, deleteFood, normalize, caloriesOn, kcalOf,
 } from '../src/state.js';
 
 const entry = (o = {}) => ({ date: '2026-12-09', time: '12:00', slot: 'other', foodId: 'ugali', name: 'Ugali', sizeName: 'Normal', kcal: 445, ml: 0, ...o });
@@ -65,16 +65,43 @@ test('entriesFor sorts by time', () => {
   addLog(s, entry({ date: '2026-12-10', time: '08:00' }));
   assert.deepEqual(entriesFor(s, '2026-12-09').map(e => e.time), ['07:30', '19:00']);
 });
-test('setCell and setDone', () => {
+test('setCell', () => {
   const s = defaultState();
   setCell(s, '2026-12-09', 'supper', { type: 'none' });
   assert.deepEqual(s.plans['2026-12-09'].supper, { type: 'none' });
   setCell(s, '2026-12-09', 'supper', null);
   assert.equal(s.plans['2026-12-09']?.supper, undefined);
-  setDone(s, '2026-12-09', 'lunch', true);
-  assert.equal(s.done['2026-12-09'].lunch, true);
-  setDone(s, '2026-12-09', 'lunch', false);
-  assert.equal(s.done['2026-12-09']?.lunch, undefined);
+});
+test('v1 state converts: food cell → one-item meal, done dropped, calories on, water target moved', () => {
+  const s = normalize(v1State());
+  assert.equal(s.version, 2);
+  assert.deepEqual(s.plans['2026-12-09'].supper, { type: 'meal', items: [{ foodId: 'githeri', sizeIdx: 1, name: 'Githeri', kcal: 550 }] });
+  assert.deepEqual(s.plans['2026-12-09'].lunch, { type: 'work' });
+  assert.equal(s.done, undefined);
+  assert.equal(s.settings.trackCalories, true);
+  assert.equal(s.settings.waterTargetMl, 3000);
+  assert.equal(s.log.length, 1);
+  assert.equal(s.profile.weightKg, 82);
+});
+test('normalize is safe to run twice', () => {
+  const once = normalize(v1State());
+  assert.deepEqual(normalize(JSON.parse(JSON.stringify(once))), once);
+});
+test('v1 state without a profile converts with calories off', () => {
+  const raw = v1State(); raw.profile = null;
+  assert.equal(normalize(raw).settings.trackCalories, false);
+});
+test('new state has calories off and no done', () => {
+  const s = defaultState();
+  assert.equal(s.settings.trackCalories, false);
+  assert.equal(caloriesOn(s), false);
+  assert.equal('done' in s, false);
+});
+test('kcalOf treats null as 0', () => {
+  assert.equal(kcalOf({ kcal: null }), 0);
+  assert.equal(kcalOf(null), 0);
+  assert.equal(kcalOf(120), 120);
+  assert.equal(kcalOf({ kcal: 445 }), 445);
 });
 test('upsertFood adds an id to new foods; hide works', () => {
   const s = defaultState();
