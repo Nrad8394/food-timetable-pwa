@@ -209,3 +209,8 @@ h2 { font-size: 17px; margin: 18px 0 8px; }
 .items .item { display: flex; align-items: center; gap: 8px; font-size: 14px; padding: 2px 0; border-bottom: 1px solid var(--line); }
 .items .spread { padding: 6px 0 2px; }
 .cell .more { color: var(--muted); font-size: 11px; }
+
+/* settings: calories switch */
+.switchrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.switchrow input { width: 22px; height: 22px; accent-color: var(--accent); flex: none; }
+.choice.walk { grid-template-columns: repeat(3, 1fr); }

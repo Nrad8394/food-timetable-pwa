@@ -1,9 +1,10 @@
 import { h, fill } from './dom.js';
-import { profileFields } from './setup.js';
+import { profileFields, profileComplete, blankProfile } from './setup.js';
 import { shareOrDownload, canShareFiles, pickFile } from './files.js';
 import { dailyTarget, waterHintMl } from '../target.js';
 import { makeBackup, readBackup } from '../backup.js';
 import { fmt } from '../day.js';
+import { caloriesOn } from '../state.js';
 import { dateKey, parseKey } from '../dates.js';
 
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -13,12 +14,26 @@ export function renderSettings(app) {
   const st = state.settings;
   const msg = app.opts.msg;
 
+  const cal = caloriesOn(state);
   const targetLine = h('div', { class: 'card bigtarget' });
-  const drawTarget = () => fill(targetLine, 
-    h('span', { class: 'lbl' }, 'Daily target'),
-    h('b', null, `${fmt(dailyTarget(state.profile))} kcal`),
-    h('div', { class: 'muted small' }, state.profile.targetOverride ? 'Set by you.' : `Worked out from your details, ${fmt(state.profile.deficit ?? 500)} kcal below what you burn.`));
+  const waterHint = h('div', { class: 'muted small' });
+  const drawTarget = () => {
+    const p = state.profile;
+    fill(waterHint, p?.weightKg > 0 ? `Suggested: ${fmt(waterHintMl(p.weightKg))} ml (about 30 ml per kg).` : '');
+    if (!cal) return;
+    fill(targetLine, profileComplete(p) || p.targetOverride
+      ? [h('span', { class: 'lbl' }, 'Daily target'),
+        h('b', null, `${fmt(dailyTarget(p))} kcal`),
+        h('div', { class: 'muted small' }, p.targetOverride ? 'Set by you.' : `Worked out from your details, ${fmt(p.deficit ?? 500)} kcal below what you burn.`)]
+      : h('div', { class: 'muted' }, 'Fill in your details to see your daily target.'));
+  };
   drawTarget();
+
+  const switchCalories = on => {
+    st.trackCalories = on;
+    if (on && !state.profile) state.profile = blankProfile();
+    app.commit();
+  };
 
   const num = (label, value, onValue, attrs = {}) =>
     h('label', { class: 'field' }, h('span', null, label),
@@ -75,13 +90,24 @@ export function renderSettings(app) {
       h('h1', null, 'Settings')),
     msg ? h('div', { class: msg.error ? 'error' : 'notice' }, msg.text) : null,
 
-    targetLine,
-    h('h2', null, 'You'),
-    profileFields(state.profile, p => { state.profile = { ...state.profile, ...p }; app.persist(); drawTarget(); }),
-    num('Set my own daily target (leave empty to work it out)', state.profile.targetOverride,
-      v => { state.profile.targetOverride = v; }, { placeholder: fmt(dailyTarget({ ...state.profile, targetOverride: null })) }),
-    num('Water target (ml a day)', state.profile.waterTargetMl, v => { state.profile.waterTargetMl = v ?? waterHintMl(state.profile.weightKg); }),
-    h('div', { class: 'muted small' }, `Suggested: ${fmt(waterHintMl(state.profile.weightKg || 0))} ml (about 30 ml per kg).`),
+    h('label', { class: 'card switchrow' },
+      h('span', null, h('b', null, 'Track calories'), h('div', { class: 'muted small' },
+        cal ? 'Shows how much you can still eat today and this week.' : 'Off: the app is a meal timetable only.')),
+      h('input', { type: 'checkbox', role: 'switch', checked: cal, onchange: e => switchCalories(e.target.checked) })),
+    cal ? [
+      targetLine,
+      h('h2', null, 'You'),
+      profileFields(state.profile, p => {
+        state.profile = { ...state.profile, ...p };
+        if (!('activity' in p)) delete state.profile.activity;
+        app.persist(); drawTarget();
+      }),
+      num('Set my own daily target (leave empty to work it out)', state.profile.targetOverride,
+        v => { state.profile.targetOverride = v; }, { placeholder: fmt(dailyTarget({ ...state.profile, targetOverride: null })) }),
+    ] : null,
+    h('h2', null, 'Water'),
+    num('Water target (ml a day)', st.waterTargetMl, v => { st.waterTargetMl = v ?? 2500; }),
+    waterHint,
 
     h('h2', null, 'Meals'),
     h('div', { class: 'grid3' }, ['breakfast', 'lunch', 'supper'].map(slot =>
@@ -89,7 +115,7 @@ export function renderSettings(app) {
         h('input', { class: 'input', type: 'time', value: st.mealTimes[slot],
           onchange: e => { if (e.target.value) { st.mealTimes[slot] = e.target.value; app.persist(); } } })))),
     h('div', { class: 'field' }, h('span', null, 'Work days (lunch at work)'), days),
-    num('Usual work lunch (kcal)', st.workLunchKcal, v => { st.workLunchKcal = v ?? 600; }),
+    cal ? num('Usual work lunch (kcal)', st.workLunchKcal, v => { st.workLunchKcal = v ?? 600; }) : null,
 
     h('h2', null, 'Foods'),
     h('button', { class: 'btn block', onclick: () => app.go('foods') }, 'Edit foods and dishes ›'),
