@@ -1,8 +1,10 @@
 # Food Timetable
 
-This is a small phone app for planning the week's meals, logging what I eat and drink, and seeing how much room is left today and this week. It works offline, and all data stays on the phone.
+This is a small phone app for planning the week's meals and logging what was eaten and drunk. It works offline, and all data stays on the phone.
 
-- Design: `docs/design.md`
+Calorie tracking is optional. Switch it on in **Settings → Track calories** to see how much room is left today and this week.
+
+- Design: `docs/design.md`, and `docs/superpowers/specs/2026-12-09-meals-design.md` for meals and optional calories
 - Food values: `docs/food-data.md`
 - Build plan: `docs/superpowers/plans/2026-12-09-food-timetable.md`
 
