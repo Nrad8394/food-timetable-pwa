@@ -1,0 +1,49 @@
+// Offline cache for the app shell. Bump CACHE whenever any file changes,
+// or phones keep running the old version.
+const CACHE = 'ft-v1';
+const FILES = [
+  './',
+  './index.html',
+  './styles.css',
+  './manifest.webmanifest',
+  './icons/icon.svg',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './src/app.js',
+  './src/backup.js',
+  './src/dates.js',
+  './src/day.js',
+  './src/foods.js',
+  './src/plan.js',
+  './src/state.js',
+  './src/target.js',
+  './src/ui/dom.js',
+  './src/ui/files.js',
+  './src/ui/foods.js',
+  './src/ui/home.js',
+  './src/ui/logSheet.js',
+  './src/ui/plan.js',
+  './src/ui/settings.js',
+  './src/ui/setup.js',
+  './src/week.js',
+];
+
+self.addEventListener('install', event => {
+  event.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil(
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+self.addEventListener('fetch', event => {
+  if (event.request.method !== 'GET') return;
+  event.respondWith(
+    caches.match(event.request, { ignoreSearch: true })
+      .then(hit => hit || fetch(event.request)),
+  );
+});

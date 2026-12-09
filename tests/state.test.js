@@ -1,0 +1,94 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { memStorage } from './helpers.js';
+import {
+  defaultState, load, save, STORAGE_KEY, addLog, updateLog, deleteLog, entriesFor,
+  setCell, setDone, findFood, upsertFood, setFoodHidden, deleteFood,
+} from '../src/state.js';
+
+const entry = (o = {}) => ({ date: '2026-12-09', time: '12:00', slot: 'other', foodId: 'ugali', name: 'Ugali', sizeName: 'Normal', kcal: 445, ml: 0, ...o });
+
+test('load returns defaults when empty', () => {
+  const s = load(memStorage());
+  assert.equal(s.profile, null);
+  assert.equal(s.settings.workLunchKcal, 600);
+  assert.deepEqual(s.settings.mealTimes, { breakfast: '07:00', lunch: '13:00', supper: '19:30' });
+  assert.deepEqual(s.settings.workDays, [1, 2, 3, 4, 5]);
+  assert.ok(findFood(s, 'ugali'));
+});
+test('round trip', () => {
+  const st = memStorage();
+  const s = defaultState();
+  addLog(s, entry());
+  assert.equal(save(s, st), true);
+  assert.deepEqual(load(st), s);
+});
+test('corrupt JSON is kept aside', () => {
+  const st = memStorage({ [STORAGE_KEY]: '{bad' });
+  const s = load(st);
+  const key = Object.keys(st.data).find(k => k.startsWith('food-timetable:corrupt-'));
+  assert.ok(key);
+  assert.equal(st.data[key], '{bad');
+  assert.equal(s.profile, null);
+});
+test('missing top-level keys are filled from defaults', () => {
+  const st = memStorage({ [STORAGE_KEY]: JSON.stringify({ version: 1, profile: null, log: [] }) });
+  const s = load(st);
+  assert.deepEqual(s.plans, {});
+  assert.ok(s.foods.length > 30);
+});
+test('save returns false when storage throws', () => {
+  const st = { getItem: () => null, setItem: () => { throw new Error('QuotaExceeded'); } };
+  assert.equal(save(defaultState(), st), false);
+});
+test('editing a food does not change past log entries', () => {
+  const s = defaultState();
+  const e = addLog(s, entry());
+  const ugali = findFood(s, 'ugali');
+  upsertFood(s, { ...ugali, sizes: ugali.sizes.map(x => x.name === 'Normal' ? { ...x, kcal: 500 } : x) });
+  assert.equal(findFood(s, 'ugali').sizes[1].kcal, 500);
+  assert.equal(s.log.find(x => x.id === e.id).kcal, 445);
+});
+test('addLog / updateLog / deleteLog', () => {
+  const s = defaultState();
+  const e = addLog(s, entry());
+  assert.ok(e.id);
+  updateLog(s, e.id, { kcal: 300 });
+  assert.equal(s.log[0].kcal, 300);
+  deleteLog(s, e.id);
+  assert.equal(s.log.length, 0);
+});
+test('entriesFor sorts by time', () => {
+  const s = defaultState();
+  addLog(s, entry({ time: '19:00' }));
+  addLog(s, entry({ time: '07:30' }));
+  addLog(s, entry({ date: '2026-12-10', time: '08:00' }));
+  assert.deepEqual(entriesFor(s, '2026-12-09').map(e => e.time), ['07:30', '19:00']);
+});
+test('setCell and setDone', () => {
+  const s = defaultState();
+  setCell(s, '2026-12-09', 'supper', { type: 'none' });
+  assert.deepEqual(s.plans['2026-12-09'].supper, { type: 'none' });
+  setCell(s, '2026-12-09', 'supper', null);
+  assert.equal(s.plans['2026-12-09']?.supper, undefined);
+  setDone(s, '2026-12-09', 'lunch', true);
+  assert.equal(s.done['2026-12-09'].lunch, true);
+  setDone(s, '2026-12-09', 'lunch', false);
+  assert.equal(s.done['2026-12-09']?.lunch, undefined);
+});
+test('upsertFood adds an id to new foods; hide works', () => {
+  const s = defaultState();
+  const f = upsertFood(s, { name: 'Rice + ndengu', kind: 'dish', sizes: [{ name: 'Plate', kcal: 550 }] });
+  assert.ok(f.id);
+  assert.equal(findFood(s, f.id).name, 'Rice + ndengu');
+  setFoodHidden(s, 'chips', true);
+  assert.equal(findFood(s, 'chips').hidden, true);
+});
+test('deleteFood refuses builtin', () => {
+  const s = defaultState();
+  deleteFood(s, 'ugali');
+  assert.ok(findFood(s, 'ugali'));
+  const f = upsertFood(s, { name: 'X', kind: 'food', sizes: [{ name: 'Each', kcal: 1 }] });
+  deleteFood(s, f.id);
+  assert.equal(findFood(s, f.id), undefined);
+});

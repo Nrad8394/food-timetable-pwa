@@ -1,0 +1,49 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { PROFILE, foodCell } from './helpers.js';
+import { defaultState, setCell, addLog } from '../src/state.js';
+import { weekSummary } from '../src/week.js';
+
+const WEEK = '2026-12-07';
+const TODAY = '2026-12-09';
+function setup() {
+  const s = defaultState();
+  s.profile = { ...PROFILE };
+  setCell(s, TODAY, 'supper', foodCell(s, 'githeri'));
+  return s;
+}
+
+test('kinds', () => {
+  const w = weekSummary(setup(), WEEK, TODAY);
+  assert.deepEqual(w.days.map(d => d.kind), ['past', 'past', 'today', 'future', 'future', 'future', 'future']);
+  assert.equal(w.weeklyTarget, 13650);
+});
+test('today total = eaten + saved', () => {
+  const w = weekSummary(setup(), WEEK, TODAY);
+  assert.equal(w.days[2].total, 1150);
+  assert.equal(w.days[2].diff, 800);
+});
+test('future days use plan, open slots counted', () => {
+  const w = weekSummary(setup(), WEEK, TODAY);
+  const thu = w.days[3], sat = w.days[5];
+  assert.equal(sat.total, 0);
+  assert.equal(sat.openSlots, 3);
+  assert.equal(thu.total, 600);
+  assert.equal(thu.openSlots, 2);
+});
+test('past days use what was eaten', () => {
+  const s = setup();
+  addLog(s, { date: '2026-12-08', time: '13:00', slot: 'lunch', foodId: null, name: 'X', sizeName: '', kcal: 900, ml: 0 });
+  const w = weekSummary(s, WEEK, TODAY);
+  assert.equal(w.days[1].total, 900);
+  assert.equal(w.days[1].diff, 1050);
+});
+test('over week', () => {
+  const base = weekSummary(setup(), WEEK, TODAY).under;
+  const s = setup();
+  addLog(s, { date: '2026-12-07', time: '13:00', slot: 'other', foodId: null, name: 'Feast', sizeName: '', kcal: 3000, ml: 0 });
+  const w = weekSummary(s, WEEK, TODAY);
+  assert.equal(w.days[0].diff, -1050);
+  // Mon had nothing logged, so the base counted it as on target (1,950).
+  assert.equal(w.under, base - (3000 - 1950));
+});
