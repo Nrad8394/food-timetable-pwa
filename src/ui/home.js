@@ -166,6 +166,12 @@ function logRow(app, e, cal) {
       cal && e.foodId !== WATER_ID ? h('b', null, kcalText(e.kcal)) : null));
 }
 
+/** A meal's kcal total; "?" marks foods with unknown kcal. */
+function mealTotalText(st) {
+  if (!st.entries.some(e => e.kcal == null)) return fmt(st.loggedKcal);
+  return st.loggedKcal > 0 ? `${fmt(st.loggedKcal)} + ?` : '?';
+}
+
 /** One card per meal: its foods if eaten, its plan if not, or a row to add food. */
 function mealCard(app, { slot, st, time }, sel, cal) {
   const label = SLOT_LABEL[slot];
@@ -173,7 +179,7 @@ function mealCard(app, { slot, st, time }, sel, cal) {
   let card;
   if (st.eaten) {
     card = h('div', { class: 'tc meal' },
-      h('div', { class: 'mhead' }, h('b', null, label), cal ? h('b', null, fmt(st.loggedKcal)) : null),
+      h('div', { class: 'mhead' }, h('b', null, label), cal ? h('b', null, mealTotalText(st)) : null),
       st.entries.map(e => h('button', { class: 'mrow', onclick: () => openLogSheet(app, { date: e.date, entryId: e.id }) },
         h('span', { class: 'grow' }, e.name, entrySub(e) ? h('span', { class: 'sub' }, ` · ${entrySub(e)}`) : null),
         cal ? h('span', { class: 'k' }, kcalText(e.kcal)) : null)),
