@@ -1,6 +1,6 @@
 // Offline cache for the app shell. Bump CACHE whenever any file changes,
 // or phones keep running the old version.
-const CACHE = 'ft-v2';
+const CACHE = 'ft-v3';
 const FILES = [
   './',
   './index.html',

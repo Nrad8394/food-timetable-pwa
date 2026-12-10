@@ -1,4 +1,5 @@
 import { h, fill } from './dom.js';
+import { icon } from './icons.js';
 import { profileFields, profileComplete, blankProfile } from './setup.js';
 import { shareOrDownload, canShareFiles, pickFile } from './files.js';
 import { dailyTarget, waterHintMl } from '../target.js';
@@ -9,7 +10,8 @@ import { dateKey, parseKey } from '../dates.js';
 
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
-export function renderSettings(app) {
+/** More: calories, your details, water, meal times, work days and backups. */
+export function renderMore(app) {
   const state = app.state;
   const st = state.settings;
   const msg = app.opts.msg;
@@ -84,20 +86,18 @@ export function renderSettings(app) {
     app.commit();
   };
 
-  return h('div', null,
-    h('div', { class: 'topbar' },
-      h('button', { class: 'linkbtn', onclick: () => app.go('today') }, '‹ Home'),
-      h('h1', null, 'Settings')),
+  return h('div', { class: 'more' },
+    h('h1', { class: 'screen-title', style: 'margin-top:8px' }, 'More'),
     msg ? h('div', { class: msg.error ? 'error' : 'notice' }, msg.text) : null,
 
-    h('label', { class: 'card switchrow' },
+    h('label', { class: 'card switchrow', style: 'margin-top:18px' },
       h('span', null, h('b', null, 'Track calories'), h('div', { class: 'muted small' },
         cal ? 'Shows how much you can still eat today and this week.' : 'Off: the app is a meal timetable only.')),
       h('input', { type: 'checkbox', role: 'switch', checked: cal, onchange: e => switchCalories(e.target.checked) })),
     cal ? [
       targetLine,
       h('h2', null, 'You'),
-      profileFields(state.profile, changed => {
+      h('div', { class: 'card group' }, profileFields(state.profile, changed => {
         // Merge only what changed, so other settings (like your own target) aren't overwritten.
         for (const [k, v] of Object.entries(changed)) {
           if (v === undefined) delete state.profile[k]; else state.profile[k] = v;
@@ -105,30 +105,30 @@ export function renderSettings(app) {
         app.persist(); drawTarget();
       }),
       num('Set my own daily target (leave empty to work it out)', state.profile.targetOverride,
-        v => { state.profile.targetOverride = v; }, { placeholder: fmt(dailyTarget({ ...state.profile, targetOverride: null })) }),
+        v => { state.profile.targetOverride = v; }, { placeholder: fmt(dailyTarget({ ...state.profile, targetOverride: null })) })),
     ] : null,
     h('h2', null, 'Water'),
-    num('Water target (ml a day)', st.waterTargetMl, v => { st.waterTargetMl = v ?? 2500; }),
-    waterHint,
+    h('div', { class: 'card group' },
+      num('Water target (ml a day)', st.waterTargetMl, v => { st.waterTargetMl = v ?? 2500; }),
+      waterHint),
 
     h('h2', null, 'Meals'),
+    h('div', { class: 'card group' },
     h('div', { class: 'grid3' }, ['breakfast', 'lunch', 'supper'].map(slot =>
       h('label', { class: 'field' }, h('span', null, slot[0].toUpperCase() + slot.slice(1)),
         h('input', { class: 'input', type: 'time', value: st.mealTimes[slot],
           onchange: e => { if (e.target.value) { st.mealTimes[slot] = e.target.value; app.persist(); } } })))),
     h('div', { class: 'field' }, h('span', null, 'Work days (lunch at work)'), days),
-    cal ? num('Usual work lunch (kcal)', st.workLunchKcal, v => { st.workLunchKcal = v ?? 600; }) : null,
-
-    h('h2', null, 'Foods'),
-    h('button', { class: 'btn block', onclick: () => app.go('foods') }, 'Edit foods and dishes ›'),
+    cal ? num('Usual work lunch (kcal)', st.workLunchKcal, v => { st.workLunchKcal = v ?? 600; }) : null),
 
     h('h2', null, 'Backup'),
-    h('p', { class: 'muted small' }, 'Your data lives only on this phone. Keep a backup somewhere safe.'),
-    h('div', { class: 'actions', style: 'margin-top:0' },
-      h('button', { class: 'btn', onclick: () => backup('download') }, 'Download backup'),
-      canShareFiles() ? h('button', { class: 'btn', onclick: () => backup('auto') }, 'Share backup') : null,
-      h('button', { class: 'btn ghost', onclick: restore }, 'Import backup')),
-    h('p', { class: 'muted small' }, lastBackup),
+    h('div', { class: 'card group' },
+      h('p', { class: 'muted small', style: 'margin-top:0' }, 'Your data lives only on this phone. Keep a backup somewhere safe.'),
+      h('div', { class: 'backup-actions' },
+        h('button', { class: 'btn primary', onclick: () => backup('download') }, icon('download', { size: 18 }), 'Download backup'),
+        canShareFiles() ? h('button', { class: 'btn white', onclick: () => backup('auto') }, icon('send', { size: 18 }), 'Share backup') : null,
+        h('button', { class: 'btn white', onclick: restore }, icon('upload', { size: 18 }), 'Import backup')),
+      h('p', { class: 'muted small', style: 'margin-bottom:0' }, lastBackup)),
   );
 }
 

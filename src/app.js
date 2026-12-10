@@ -2,12 +2,12 @@ import { load, save, defaultState } from './state.js';
 import { dateKey, nowTime, followToday } from './dates.js';
 import { renderToday } from './ui/today.js';
 import { renderWeek } from './ui/weekView.js';
-import { renderSettings } from './ui/settings.js';
+import { renderMore } from './ui/settings.js';
 import { renderFoods } from './ui/foods.js';
 import { tabBar } from './ui/tabbar.js';
-import { closeAll, handleBack } from './ui/layers.js';
+import { closeAll, handleBack, layerCount } from './ui/layers.js';
 
-const VIEWS = { today: renderToday, week: renderWeek, foods: renderFoods, more: renderSettings };
+const VIEWS = { today: renderToday, week: renderWeek, foods: renderFoods, more: renderMore };
 
 // ?today=YYYY-MM-DD&now=HH:MM pins the clock, for checking the app on a set day.
 const params = new URLSearchParams(location.search);
@@ -55,8 +55,6 @@ function showBanner(text) {
 
 export function closeOverlay() {
   closeAll();
-  // Older sheets that put themselves straight into #overlay.
-  for (const c of [...document.getElementById('overlay').children]) if (!c.classList.contains('layer')) c.remove();
 }
 
 function render() {
@@ -75,22 +73,15 @@ function checkRollover() {
   lastToday = today;
   return true;
 }
-const rerenderIfNewDay = () => { if (checkRollover() && !document.getElementById('overlay').hasChildNodes()) render(); };
+const rerenderIfNewDay = () => { if (checkRollover() && !layerCount()) render(); };
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') rerenderIfNewDay(); });
 setInterval(rerenderIfNewDay, 30_000);
 
 // Android back button: close the top layer or sheet, or go back to Today, instead of leaving the app.
 // History entries are added when a layer, sheet or tab opens (always after a tap; Chrome
 // skips entries added without one) and consumed again when it closes by other means.
-// Layers (src/ui/layers.js) keep their own entries; older sheets that fill #overlay directly use 'sheet'.
+// Layers (src/ui/layers.js) keep their own entries.
 let ignorePop = false;
-const overlayEl = document.getElementById('overlay');
-const legacyOpen = () => [...overlayEl.children].some(c => !c.classList.contains('layer'));
-new MutationObserver(() => {
-  const open = legacyOpen();
-  if (open && history.state?.ft !== 'sheet') history.pushState({ ft: 'sheet' }, '');
-  if (!open && history.state?.ft === 'sheet') { ignorePop = true; history.back(); }
-}).observe(overlayEl, { childList: true });
 
 const goInner = app.go;
 app.go = (view, opts) => {
@@ -103,7 +94,6 @@ app.go = (view, opts) => {
 window.addEventListener('popstate', () => {
   if (ignorePop) { ignorePop = false; return; }
   if (handleBack()) return;
-  if (legacyOpen()) { for (const c of [...overlayEl.children]) if (!c.classList.contains('layer')) c.remove(); return; }
   if (app.view !== 'today') { app.view = 'today'; app.opts = {}; render(); }
 });
 

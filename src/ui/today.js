@@ -151,10 +151,9 @@ function mealRow(app, { slot, st, time }, sel, cal) {
     h('span', { class: 'tl-body' },
       h('button', { class: 'tl-main', onclick: open },
         h('span', { class: 'tl-title' }, label, work ? h('span', { class: 'tag-work' }, 'At work') : null),
-        h('span', { class: `tl-sub ${st.cell || st.eaten ? '' : 'faint'}` }, sub),
-        kcal ? h('span', { class: 'tl-kcal' }, kcal) : null),
+        h('span', { class: `tl-sub ${st.cell || st.eaten ? '' : 'faint'}` }, sub)),
       st.eaten ? h('button', { class: 'add-link', onclick: open }, icon('plus', { size: 16 }), 'Add food') : null),
-    right);
+    h('span', { class: 'tl-right' }, right, kcal ? h('span', { class: 'tl-kcal' }, kcal) : null));
 }
 
 function smallRow(app, e, cal) {
