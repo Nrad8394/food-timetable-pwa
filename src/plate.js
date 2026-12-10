@@ -153,3 +153,28 @@ export function tileFoods(state, { cat, query }) {
     .filter(f => showable(f) && (q ? f.name.toLowerCase().includes(q) : foodCat(f) === cat))
     .sort((a, b) => (a.kind === 'dish' ? 0 : 1) - (b.kind === 'dish' ? 0 : 1) || a.name.localeCompare(b.name));
 }
+
+const SLOT_WORD = { breakfast: 'breakfast', lunch: 'lunch', supper: 'supper', other: 'snack' };
+
+/**
+ * Save the Build Plate screen. A full plate goes to the chosen meal (moving it from the meal it was
+ * loaded from); an emptied plate clears only the meal it was loaded from.
+ */
+export function finishPlate(state, { mode, date, slot, startSlot, time, items, replaceIds = [] }) {
+  if (mode === 'plan') {
+    if (!items.length) return savePlanPlate(state, { date, slot: startSlot, items: [] });
+    return savePlanPlate(state, { date, slot, fromSlot: startSlot, items });
+  }
+  return savePlate(state, { date, slot: items.length ? slot : startSlot, time, items, replaceIds });
+}
+
+/** The save button's text and whether it does anything. */
+export function saveLabel({ mode, editing, hadPlan, items, slot, startSlot }) {
+  const empty = items.length === 0;
+  if (mode === 'plan') {
+    if (empty && hadPlan) return { text: `Clear ${SLOT_WORD[startSlot]} plan`, disabled: false };
+    return { text: 'Save plan', disabled: empty };
+  }
+  if (editing) return { text: empty ? `Clear ${SLOT_WORD[startSlot]}` : `Save ${SLOT_WORD[slot]}`, disabled: false };
+  return { text: slot === 'other' ? 'Add snack' : `Add to ${SLOT_WORD[slot]}`, disabled: empty };
+}

@@ -360,3 +360,6 @@ h2 { font-family: var(--head); font-size: 20px; letter-spacing: -0.02em; margin:
 .import-days { padding: 8px 14px; margin-top: 12px; }
 .import-day { display: grid; grid-template-columns: 44px 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .import-day:last-child { border-bottom: 0; }
+@keyframes drop { 0% { opacity: 0; translate: 0 -30px; } 100% { opacity: 1; translate: 0 0; } }
+.sticker.drop { animation: drop .25s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .sticker.drop { animation: none; } }

@@ -8,7 +8,7 @@ import { lookOf, disc, shortName, withQty } from './bits.js';
 import { CATS } from '../cats.js';
 import { findFood, setCell, caloriesOn } from '../state.js';
 import {
-  loadPlate, savePlate, savePlanPlate, quickFills, usualFoods, tileFoods, addFood, itemKcal, plateModeFor,
+  loadPlate, savePlanPlate, quickFills, usualFoods, tileFoods, addFood, itemKcal, plateModeFor, finishPlate, saveLabel,
 } from '../plate.js';
 import { defaultSlot, totalText } from '../day.js';
 import { parseKey } from '../dates.js';
@@ -53,8 +53,8 @@ export function openPlate(app, { date, slot } = {}) {
   slot ??= date === today ? defaultSlot(state, date, app.now()) : 'other';
   if (mode === 'plan' && !PLAN_SLOTS.includes(slot)) slot = 'supper';
 
-  // What was loaded, and from which meal. Until the plate is changed, switching meals loads that meal instead;
-  // after a change, switching keeps the plate and saving moves it.
+  // What was loaded, and from which meal. Switching meals on an empty, untouched plate loads that meal;
+  // otherwise the plate stays and saving moves it (an emptied plate clears only the meal it came from).
   let loaded = loadPlate(state, { date, slot, mode, todayKey: today });
   let startSlot = slot;
   let editing = mode === 'log' && loaded.replaceIds.length > 0;
@@ -98,7 +98,7 @@ export function openPlate(app, { date, slot } = {}) {
 
   function switchSlot(k) {
     ui.slot = k;
-    if (!dirty) {
+    if (!dirty && ui.items.length === 0) {
       loaded = loadPlate(state, { date, slot: k, mode, todayKey: today });
       startSlot = k;
       editing = mode === 'log' && loaded.replaceIds.length > 0;
@@ -118,7 +118,6 @@ export function openPlate(app, { date, slot } = {}) {
   function drawPlanRow() {
     if (mode !== 'plan') return fill(planRowEl);
     const setAndClose = cell => {
-      if (startSlot !== ui.slot) savePlanPlate(state, { date, slot: startSlot, items: [] });
       if (cell) setCell(state, date, ui.slot, cell);
       else savePlanPlate(state, { date, slot: ui.slot, items: [] });
       close(); app.commit();
@@ -172,11 +171,11 @@ export function openPlate(app, { date, slot } = {}) {
     fill(hintEl, n ? [icon('hand', { size: 16 }), 'Tap a food on the plate to change how much'] : '');
   }
 
+  /** Put a quick fill's foods on the plate at once; they drop in one after another (CSS only). */
   function applyFill(f) {
-    dirty = true; ui.items = [];
+    dirty = true; ui.items = f.items.map(x => ({ ...x }));
     drawAll();
-    if (reducedMotion()) { dirty = true; ui.items = f.items.map(x => ({ ...x })); drawAll(); return; }
-    f.items.forEach((x, i) => setTimeout(() => { dirty = true; ui.items = [...ui.items, { ...x }]; drawAll(); }, 80 * (i + 1)));
+    if (!reducedMotion()) plateEl.querySelectorAll('.sticker').forEach((s, i) => { s.style.animationDelay = `${i * 80}ms`; s.classList.add('drop'); });
     buzz();
   }
 
@@ -248,19 +247,13 @@ export function openPlate(app, { date, slot } = {}) {
   }
 
   function drawSave() {
-    const label = SLOT_LABEL[ui.slot].toLowerCase();
     const empty = ui.items.length === 0;
-    let text;
-    if (mode === 'plan') text = 'Save plan';
-    else if (editing) text = empty ? `Clear ${label}` : `Save ${label}`;
-    else text = ui.slot === 'other' ? 'Add snack' : `Add to ${label}`;
+    let { text, disabled } = saveLabel({ mode, editing, hadPlan: mode === 'plan' && loaded.items.length > 0, items: ui.items, slot: ui.slot, startSlot });
     if (cal && !empty) text += ` · ${totalText(ui.items.map(itemKcal))}`;
-    const disabled = empty && !editing && !(mode === 'plan' && loaded.items.length);
     fill(saveEl,
       h('div', { class: 'mini-discs' }, ui.items.slice(0, 3).map(it => disc(lookOf(state, it), 36))),
       h('button', { class: 'btn primary grow save-btn', disabled, onclick: () => {
-        if (mode === 'plan') savePlanPlate(state, { date, slot: ui.slot, fromSlot: startSlot, items: ui.items });
-        else savePlate(state, { date, slot: ui.slot, time: ui.time, items: ui.items, replaceIds: loaded.replaceIds });
+        finishPlate(state, { mode, date, slot: ui.slot, startSlot, time: ui.time, items: ui.items, replaceIds: loaded.replaceIds });
         close();
         buzz();
         app.commit();

@@ -5,7 +5,7 @@ import { defaultState, addLog, setCell, findFood, setFoodHidden } from '../src/s
 import { addDays } from '../src/dates.js';
 import {
   addFood, itemKcal, itemMl, itemFromFood, setQty, setSize, setTotalKcal, loadPlate, savePlate, savePlanPlate,
-  quickFills, usualFoods, tileFoods, plateModeFor,
+  quickFills, usualFoods, tileFoods, plateModeFor, finishPlate, saveLabel,
 } from '../src/plate.js';
 
 const TODAY = '2026-12-10'; // a Thursday, a work day
@@ -116,4 +116,38 @@ test('tileFoods: by category, or by search across all; no water or hidden', () =
 });
 test('plateModeFor: future days plan, today and past log', () => {
   assert.deepEqual(['2026-12-11', TODAY, '2026-12-09'].map(d => plateModeFor(d, TODAY)), ['plan', 'log', 'log']);
+});
+
+test('finishPlate: an emptied plate clears the meal it came from, not the pill now chosen (log)', () => {
+  const s = defaultState();
+  addLog(s, { date: TODAY, time: '19:30', slot: 'supper', foodId: 'ugali', name: 'Ugali', sizeName: 'Normal', kcal: 445, ml: 0 });
+  addLog(s, { date: TODAY, time: '13:00', slot: 'lunch', foodId: 'rice', name: 'Rice, plain', sizeName: 'Normal', kcal: 300, ml: 0 });
+  const { replaceIds } = loadPlate(s, { date: TODAY, slot: 'supper', mode: 'log', todayKey: TODAY });
+  finishPlate(s, { mode: 'log', date: TODAY, slot: 'lunch', startSlot: 'supper', time: '13:00', items: [], replaceIds });
+  assert.deepEqual(s.log.map(e => e.slot), ['lunch']);
+});
+test('finishPlate: an emptied plan plate clears only the meal it came from', () => {
+  const s = defaultState();
+  setCell(s, '2026-12-11', 'supper', mealCell(s, ['ugali']));
+  setCell(s, '2026-12-11', 'lunch', mealCell(s, ['rice']));
+  finishPlate(s, { mode: 'plan', date: '2026-12-11', slot: 'lunch', startSlot: 'supper', items: [] });
+  assert.equal(s.plans['2026-12-11'].supper, undefined);
+  assert.equal(s.plans['2026-12-11'].lunch.items[0].foodId, 'rice');
+});
+test('finishPlate: a full plate saves to the chosen meal and moves it from where it came', () => {
+  const s = defaultState();
+  setCell(s, '2026-12-11', 'supper', mealCell(s, ['ugali']));
+  const { items } = loadPlate(s, { date: '2026-12-11', slot: 'supper', mode: 'plan', todayKey: TODAY });
+  finishPlate(s, { mode: 'plan', date: '2026-12-11', slot: 'lunch', startSlot: 'supper', items });
+  assert.equal(s.plans['2026-12-11'].supper, undefined);
+  assert.equal(s.plans['2026-12-11'].lunch.items[0].foodId, 'ugali');
+});
+test('saveLabel: names the right meal and disables when there is nothing to do', () => {
+  const ugali = { foodId: 'ugali', qty: 1 };
+  assert.deepEqual(saveLabel({ mode: 'log', editing: true, hadPlan: false, items: [], slot: 'lunch', startSlot: 'supper' }), { text: 'Clear supper', disabled: false });
+  assert.deepEqual(saveLabel({ mode: 'log', editing: true, hadPlan: false, items: [ugali], slot: 'lunch', startSlot: 'supper' }), { text: 'Save lunch', disabled: false });
+  assert.deepEqual(saveLabel({ mode: 'log', editing: false, hadPlan: false, items: [ugali], slot: 'supper', startSlot: 'supper' }), { text: 'Add to supper', disabled: false });
+  assert.deepEqual(saveLabel({ mode: 'log', editing: false, hadPlan: false, items: [], slot: 'other', startSlot: 'other' }), { text: 'Add snack', disabled: true });
+  assert.deepEqual(saveLabel({ mode: 'plan', editing: false, hadPlan: true, items: [], slot: 'lunch', startSlot: 'supper' }), { text: 'Clear supper plan', disabled: false });
+  assert.deepEqual(saveLabel({ mode: 'plan', editing: false, hadPlan: false, items: [], slot: 'lunch', startSlot: 'lunch' }), { text: 'Save plan', disabled: true });
 });
