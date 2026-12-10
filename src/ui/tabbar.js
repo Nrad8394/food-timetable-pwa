@@ -1,13 +1,13 @@
 import { h } from './dom.js';
 import { icon } from './icons.js';
-import { openLogSheet } from './logSheet.js';
+import { openPlate } from './plate.js';
 
 const TABS = [['today', 'Today', 'sun'], ['week', 'Week', 'calendar-days'], null, ['foods', 'Foods', 'utensils'], ['more', 'More', 'ellipsis']];
 
 export function tabBar(app) {
   return h('nav', { class: 'tabbar', 'aria-label': 'Main' }, TABS.map(t => {
     if (!t) {
-      return h('button', { class: 'plus', 'aria-label': 'Add food', onclick: () => openLogSheet(app, { date: app.selectedDate }) },
+      return h('button', { class: 'plus', 'aria-label': 'Add food', onclick: () => openPlate(app, { date: app.selectedDate }) },
         icon('plus', { size: 28 }));
     }
     const [view, label, ic] = t;
