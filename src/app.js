@@ -1,13 +1,13 @@
 import { load, save, defaultState } from './state.js';
 import { dateKey, nowTime, followToday } from './dates.js';
 import { renderToday } from './ui/today.js';
-import { renderPlan } from './ui/plan.js';
+import { renderWeek } from './ui/weekView.js';
 import { renderSettings } from './ui/settings.js';
 import { renderFoods } from './ui/foods.js';
 import { tabBar } from './ui/tabbar.js';
 import { closeAll, handleBack } from './ui/layers.js';
 
-const VIEWS = { today: renderToday, week: renderPlan, foods: renderFoods, more: renderSettings };
+const VIEWS = { today: renderToday, week: renderWeek, foods: renderFoods, more: renderSettings };
 
 // ?today=YYYY-MM-DD&now=HH:MM pins the clock, for checking the app on a set day.
 const params = new URLSearchParams(location.search);

@@ -460,3 +460,31 @@ h2 { font-family: var(--head); font-size: 20px; letter-spacing: -0.02em; margin:
 .segments i { height: 22px; border-radius: 6px; background: var(--water-soft); }
 .segments i.full { background: var(--water); }
 .segments i.drinks { background: var(--water-drinks); }
+
+/* Week */
+.day-cards { display: flex; flex-direction: column; gap: 10px; margin-top: 22px; }
+.day-card { display: grid; grid-template-columns: 52px 1fr auto; gap: 12px; background: var(--surface); border-radius: 24px; padding: 14px 16px; }
+.day-card.past { opacity: .55; }
+.day-card.today { background: var(--ink); color: #fff; }
+.day-date { border: 0; background: none; padding: 2px 0 0; display: flex; flex-direction: column; align-items: center; color: inherit; }
+.dname { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+.day-card.today .dname { color: var(--accent); }
+.dnum { font-family: var(--head); font-weight: 700; font-size: 28px; letter-spacing: -0.03em; line-height: 1.1; }
+.day-meals { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.meal-line { display: flex; align-items: center; gap: 10px; border: 0; background: none; padding: 3px 0; text-align: left; color: inherit; font-size: 16px; min-width: 0; }
+.meal-line span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meal-line.static { font-size: 14px; padding: 1px 0; }
+.dot { width: 9px; height: 9px; border-radius: 50%; flex: none; display: inline-block; }
+.plan-pill {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; border: 1.5px dashed #B9B5AD; background: none;
+  border-radius: 999px; padding: 4px 14px; font-weight: 600; font-size: 14px; color: inherit;
+}
+.day-card.today .plan-pill { border-color: rgba(255,255,255,.4); }
+.day-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.day-side .tick { margin-top: 2px; }
+.day-kcal { font-size: 13px; color: var(--ink-3); }
+.btn.block.big { width: 100%; margin-top: 22px; padding: 17px; font-size: 17px; }
+.week-actions { margin-top: 10px; }
+.import-days { padding: 8px 14px; margin-top: 12px; }
+.import-day { display: grid; grid-template-columns: 44px 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.import-day:last-child { border-bottom: 0; }
