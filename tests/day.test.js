@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PROFILE, foodCell, mealCell } from './helpers.js';
 import { defaultState, setCell, addLog, deleteLog } from '../src/state.js';
-import { slotStatus, daySummary, defaultSlot, previewLeft, suggestFit, formatLeft, eatAsPlanned, kcalText } from '../src/day.js';
+import { slotStatus, daySummary, defaultSlot, previewLeft, suggestFit, formatLeft, eatAsPlanned, kcalText, nextUp, countdownText, durationText } from '../src/day.js';
 
 const TODAY = '2026-12-09';
 function setup() {
@@ -144,4 +144,38 @@ test('eatAsPlanned leaves qty out when it is 1', () => {
   const s = defaultState();
   setCell(s, TODAY, 'supper', mealCell(s, ['ugali']));
   assert.equal('qty' in eatAsPlanned(s, TODAY, 'supper')[0], false);
+});
+
+const nu = (s, now) => { const r = nextUp(s, TODAY, now); return r && [r.slot, r.phase, r.minutes]; };
+const eat = (s, slot) => addLog(s, { date: TODAY, time: '00:00', slot, foodId: 'ugali', name: 'Ugali', sizeName: 'Normal', kcal: 445, ml: 0 });
+test('nextUp walks through the day', () => {
+  const s = defaultState();
+  assert.deepEqual(nu(s, '05:00'), ['breakfast', 'before', 120]);
+  assert.deepEqual(nu(s, '07:10')?.slice(0, 2), ['breakfast', 'now']);
+  assert.deepEqual(nu(s, '09:00'), ['breakfast', 'late', 120]);
+  assert.deepEqual(nu(s, '13:00')?.slice(0, 2), ['lunch', 'now']); // breakfast missed at lunch time
+  eat(s, 'breakfast'); eat(s, 'lunch');
+  assert.deepEqual(nu(s, '17:40'), ['supper', 'before', 110]);
+  assert.deepEqual(nu(s, '22:29'), ['supper', 'late', 179]);
+  assert.equal(nextUp(s, TODAY, '22:30'), null);
+});
+test('nextUp gives the cell and time', () => {
+  const s = defaultState();
+  const r = nextUp(s, TODAY, '12:00');
+  assert.deepEqual([r.slot, r.time, r.cell], ['breakfast', '07:00', null]);
+  assert.deepEqual(nextUp(s, TODAY, '13:20').cell, { type: 'work' });
+});
+test('nextUp skips meals planned as none', () => {
+  const s = defaultState();
+  eat(s, 'breakfast'); eat(s, 'lunch');
+  setCell(s, TODAY, 'supper', { type: 'none' });
+  assert.equal(nextUp(s, TODAY, '17:40'), null);
+});
+test('countdown text', () => {
+  assert.equal(countdownText({ phase: 'before', minutes: 110 }), 'in 1 h 50 min');
+  assert.equal(countdownText({ phase: 'before', minutes: 120 }), 'in 2 h');
+  assert.equal(countdownText({ phase: 'before', minutes: 45 }), 'in 45 min');
+  assert.equal(countdownText({ phase: 'now', minutes: 0 }), 'now');
+  assert.equal(countdownText({ phase: 'late', minutes: 20 }), 'late · 20 min');
+  assert.equal(durationText(60), '1 h');
 });

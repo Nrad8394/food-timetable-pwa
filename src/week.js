@@ -33,3 +33,12 @@ export function weekSummary(state, weekStartKey, todayKey) {
   const under = days.filter(d => d.kind !== 'future').reduce((s, d) => s + d.diff, 0);
   return { days, weeklyTarget: weeklyTarget(state.profile), under };
 }
+
+/** One mark per meal for the week strip: eaten, planned (not skipped) or none. */
+export function mealMarks(state, date, todayKey) {
+  return SLOTS.map(slot => {
+    const st = slotStatus(state, date, slot, todayKey);
+    if (st.eaten) return 'eaten';
+    return st.cell && st.cell.type !== 'none' ? 'planned' : 'none';
+  });
+}

@@ -103,3 +103,39 @@ export function eatAsPlanned(state, date, slot) {
     ...(it.qty !== 1 ? { qty: it.qty } : {}),
   }));
 }
+
+const LAST_MEAL_WINDOW_MIN = 180;
+
+/**
+ * The meal to show in the Next up card (today only): the first meal that isn't eaten or skipped
+ * and whose time hasn't been overtaken by the next meal's time (supper: 3 hours after its time).
+ */
+export function nextUp(state, date, now) {
+  const times = state.settings.mealTimes;
+  const nowMin = timeToMin(now);
+  for (let i = 0; i < SLOTS.length; i++) {
+    const slot = SLOTS[i];
+    const st = slotStatus(state, date, slot, date);
+    if (st.eaten || st.cell?.type === 'none') continue;
+    const at = timeToMin(times[slot]);
+    const end = i + 1 < SLOTS.length ? timeToMin(times[SLOTS[i + 1]]) : at + LAST_MEAL_WINDOW_MIN;
+    if (nowMin >= end) continue;
+    const diff = nowMin - at;
+    const phase = diff < -15 ? 'before' : diff <= 30 ? 'now' : 'late';
+    return { slot, time: times[slot], cell: st.cell, phase, minutes: phase === 'now' ? 0 : Math.abs(diff) };
+  }
+  return null;
+}
+
+/** 45 → '45 min', 120 → '2 h', 110 → '1 h 50 min'. */
+export function durationText(min) {
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  if (!h) return `${m} min`;
+  return m ? `${h} h ${m} min` : `${h} h`;
+}
+
+export function countdownText({ phase, minutes }) {
+  if (phase === 'now') return 'now';
+  return phase === 'late' ? `late · ${durationText(minutes)}` : `in ${durationText(minutes)}`;
+}

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PROFILE, foodCell } from './helpers.js';
 import { defaultState, setCell, addLog } from '../src/state.js';
-import { weekSummary } from '../src/week.js';
+import { weekSummary, mealMarks } from '../src/week.js';
 
 const WEEK = '2026-12-07';
 const TODAY = '2026-12-09';
@@ -69,4 +69,11 @@ test('over week', () => {
   assert.equal(w.days[0].diff, -1050);
   // Mon had nothing logged, so the base counted it as on target (1,950).
   assert.equal(w.under, base - (3000 - 1950));
+});
+
+test('mealMarks: eaten, planned or none per meal', () => {
+  const s = defaultState();
+  addLog(s, { date: TODAY, time: '07:00', slot: 'breakfast', foodId: 'egg', name: 'Egg', sizeName: 'Each', kcal: 65, ml: 0 });
+  setCell(s, TODAY, 'supper', { type: 'none' });
+  assert.deepEqual(mealMarks(s, TODAY, TODAY), ['eaten', 'planned', 'none']);
 });
