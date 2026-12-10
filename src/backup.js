@@ -1,6 +1,7 @@
 import { SLOTS, findFood, upsertFood, setCell, normalize } from './state.js';
 import { addDays, weekdayIso } from './dates.js';
 import { cellItems } from './plan.js';
+import { clampQty } from './qty.js';
 
 export const BACKUP_TYPE = 'food-timetable-backup';
 export const PLAN_TYPE = 'food-timetable-plan';
@@ -44,15 +45,22 @@ export function makePlan(state, weekStartKey) {
       if (!c || c.type === 'empty' || (c.type === 'meal' && items.length === 0)) day[slot] = null;
       else if (c.type !== 'meal') day[slot] = { type: c.type };
       else {
-        day[slot] = { type: 'meal', items: items.map(it => ({ name: it.name, sizeName: it.sizeName ?? '', kcal: it.kcal })) };
+        day[slot] = { type: 'meal', items: items.map(it => ({ name: it.name, sizeName: it.sizeName ?? '', kcal: it.unitKcal, ...(it.qty !== 1 ? { qty: it.qty } : {}) })) };
         for (const it of items) {
-          if (findFood(state, it.foodId)?.kind === 'dish') dishes.set(it.name, { name: it.name, kcal: it.kcal });
+          if (findFood(state, it.foodId)?.kind === 'dish') dishes.set(it.name, { name: it.name, kcal: it.unitKcal });
         }
       }
     }
     days.push(day);
   }
   return JSON.stringify({ type: PLAN_TYPE, version: 2, weekStart: weekStartKey, days, dishes: [...dishes.values()] });
+}
+
+/** A file item's qty, only when it's a usable number other than 1. */
+function fileQty(q) {
+  const ok = typeof q === 'number' || (typeof q === 'string' && q.trim() !== '' && Number.isFinite(Number(q)));
+  const v = ok ? clampQty(q) : 1;
+  return v !== 1 ? { qty: v } : {};
 }
 
 const hasName = x => x && typeof x === 'object' && typeof x.name === 'string' && x.name.trim() !== '';
@@ -64,7 +72,7 @@ function readCell(c) {
   if (c.type === 'none' || c.type === 'work') return { type: c.type };
   if (c.type === 'food' && hasName(c)) return { type: 'meal', items: [{ name: c.name, sizeName: c.sizeName ?? '', kcal: c.kcal }] };
   if (c.type === 'meal' && Array.isArray(c.items) && c.items.length && c.items.every(hasName)) {
-    return { type: 'meal', items: c.items.map(it => ({ name: it.name, sizeName: it.sizeName ?? '', kcal: it.kcal })) };
+    return { type: 'meal', items: c.items.map(it => ({ name: it.name, sizeName: it.sizeName ?? '', kcal: it.kcal, ...fileQty(it.qty) })) };
   }
   return undefined;
 }
@@ -115,7 +123,7 @@ export function applyPlan(state, plan, slots) {
         if (sizeIdx < 0) sizeIdx = food.sizes.findIndex(s => s.name === 'Normal');
         if (sizeIdx < 0) sizeIdx = 0;
         const size = food.sizes[sizeIdx];
-        return { foodId: food.id, sizeIdx, sizeName: size.name, name: food.name, kcal: size.kcal };
+        return { foodId: food.id, sizeIdx, sizeName: size.name, name: food.name, kcal: size.kcal, ...(it.qty != null ? { qty: it.qty } : {}) };
       });
       setCell(state, date, slot, { type: 'meal', items });
     }

@@ -131,3 +131,17 @@ test('totalText marks unknown kcal with ?', async () => {
   assert.equal(totalText([null]), '?');
   assert.equal(totalText([]), '0');
 });
+
+test('eatAsPlanned carries qty and logs totals', () => {
+  const s = defaultState();
+  const cell = mealCell(s, ['chapati']);
+  cell.items[0].qty = 2;
+  setCell(s, TODAY, 'supper', cell);
+  const [e] = eatAsPlanned(s, TODAY, 'supper');
+  assert.deepEqual([e.kcal, e.qty], [680, 2]);
+});
+test('eatAsPlanned leaves qty out when it is 1', () => {
+  const s = defaultState();
+  setCell(s, TODAY, 'supper', mealCell(s, ['ugali']));
+  assert.equal('qty' in eatAsPlanned(s, TODAY, 'supper')[0], false);
+});

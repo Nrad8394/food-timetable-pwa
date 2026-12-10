@@ -100,5 +100,6 @@ export function eatAsPlanned(state, date, slot) {
   }
   return cellItems(state, cell).map(it => addLog(state, {
     date, time, slot, foodId: it.foodId ?? null, name: it.name, sizeName: it.sizeName ?? '', kcal: it.kcal ?? null, ml: it.ml ?? 0,
+    ...(it.qty !== 1 ? { qty: it.qty } : {}),
   }));
 }

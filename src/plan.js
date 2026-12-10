@@ -1,5 +1,6 @@
 import { SLOTS, findFood, setCell, kcalOf } from './state.js';
 import { addDays, weekdayIso } from './dates.js';
+import { clampQty, scaled } from './qty.js';
 
 /** The cell that applies to a slot: stored, or the workday-lunch default. null = not planned. */
 export function effectiveCell(state, date, slot) {
@@ -9,17 +10,26 @@ export function effectiveCell(state, date, slot) {
   return null;
 }
 
-/** A meal cell's items, resolved against the current foods (name, size, kcal); the snapshot if a food is gone. */
+/**
+ * A meal cell's items, resolved against the current foods (name, size, kcal); the snapshot if a food is gone.
+ * kcal and ml are for the whole amount (qty); unitKcal is one portion.
+ */
 export function cellItems(state, cell) {
   if (cell?.type !== 'meal' || !Array.isArray(cell.items)) return [];
   return cell.items.map(it => {
+    const qty = clampQty(it.qty ?? 1);
     const food = findFood(state, it.foodId);
-    if (!food) return { ...it };
-    let size = it.sizeName != null ? food.sizes.find(s => s.name === it.sizeName) : null;
-    size ??= food.sizes[it.sizeIdx];
-    return size
-      ? { ...it, name: food.name, sizeIdx: food.sizes.indexOf(size), sizeName: size.name, kcal: size.kcal, ml: size.ml ?? 0 }
+    let size = null;
+    if (food) {
+      size = it.sizeName != null ? food.sizes.find(s => s.name === it.sizeName) : null;
+      size ??= food.sizes[it.sizeIdx];
+    }
+    const base = !food ? { ...it }
+      : size ? { ...it, name: food.name, sizeIdx: food.sizes.indexOf(size), sizeName: size.name }
       : { ...it, name: food.name };
+    const unitKcal = size ? size.kcal ?? null : it.kcal ?? null;
+    const unitMl = size ? size.ml ?? 0 : it.ml ?? 0;
+    return { ...base, qty, unitKcal, kcal: scaled(unitKcal, qty), ml: scaled(unitMl, qty) ?? 0 };
   });
 }
 

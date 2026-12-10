@@ -112,3 +112,22 @@ test('a meal with no items counts as not planned', () => {
   setCell(s, '2026-12-12', 'supper', { type: 'meal', items: [] });
   assert.equal(effectiveCell(s, '2026-12-12', 'supper'), null);
 });
+
+test('cellItems scales kcal and ml by qty and keeps the unit kcal', () => {
+  const s = defaultState();
+  const cell = { type: 'meal', items: [{ ...mealCell(s, ['chapati']).items[0], qty: 2 }, { ...mealCell(s, ['soda', '300 ml']).items[0], qty: 1.5 }] };
+  const [c, soda] = cellItems(s, cell);
+  assert.deepEqual([c.kcal, c.unitKcal, c.qty], [680, 340, 2]);
+  assert.deepEqual([soda.kcal, soda.ml, soda.qty], [195, 450, 1.5]);
+  assert.equal(cellKcal(s, cell), 875);
+});
+test('cellItems without qty means one portion', () => {
+  const s = defaultState();
+  const [u] = cellItems(s, mealCell(s, ['ugali']));
+  assert.deepEqual([u.kcal, u.unitKcal, u.qty], [445, 445, 1]);
+});
+test('cellItems scales a foodless snapshot item', () => {
+  const s = defaultState();
+  const [x] = cellItems(s, { type: 'meal', items: [{ foodId: null, name: 'Cake', sizeName: '', kcal: 200, qty: 2 }] });
+  assert.deepEqual([x.name, x.kcal, x.unitKcal], ['Cake', 400, 200]);
+});

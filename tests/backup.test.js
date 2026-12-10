@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { PROFILE, foodCell, mealCell, v1State } from './helpers.js';
 import { defaultState, setCell, addLog, upsertFood, findFood } from '../src/state.js';
 import { cellKcal } from '../src/plan.js';
-import { makeBackup, readBackup, makePlan, readPlan, applyPlan } from '../src/backup.js';
+import { makeBackup, readBackup, makePlan, readPlan, applyPlan, PLAN_TYPE } from '../src/backup.js';
 
 const WEEK = '2026-12-07';
 function source() {
@@ -109,4 +109,25 @@ test('v1 backup restores into v2 state', () => {
   assert.equal(s.plans['2026-12-09'].supper.type, 'meal');
   assert.equal(s.settings.trackCalories, true);
   assert.equal(JSON.parse(makeBackup(s, new Date())).version, 2);
+});
+
+test('plan files carry qty only when it is not 1, with one-portion kcal', () => {
+  const s = defaultState();
+  const cell = mealCell(s, ['chapati'], ['sukuma']);
+  cell.items[0].qty = 2;
+  setCell(s, WEEK, 'supper', cell);
+  const p = JSON.parse(makePlan(s, WEEK));
+  assert.deepEqual(p.days[0].supper.items, [
+    { name: 'Chapati', sizeName: 'Each', kcal: 340, qty: 2 },
+    { name: 'Sukuma wiki', sizeName: 'Normal', kcal: 80 },
+  ]);
+});
+test('applyPlan keeps qty; bad qty is clamped or dropped', () => {
+  const file = JSON.stringify({ type: PLAN_TYPE, version: 2, weekStart: WEEK, dishes: [], days: [
+    { supper: { type: 'meal', items: [{ name: 'Chapati', sizeName: 'Each', kcal: 340, qty: 2 }, { name: 'Ugali', sizeName: 'Normal', kcal: 445, qty: 'abc' }, { name: 'Rice, plain', sizeName: 'Normal', kcal: 300, qty: 99 }] } },
+    {}, {}, {}, {}, {}, {}] });
+  const mine = defaultState();
+  applyPlan(mine, readPlan(file), ['supper']);
+  assert.deepEqual(mine.plans[WEEK].supper.items.map(it => it.qty ?? 1), [2, 1, 10]);
+  assert.equal(cellKcal(mine, mine.plans[WEEK].supper), 680 + 445 + 3000);
 });
