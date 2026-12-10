@@ -11,8 +11,28 @@ const SML = (s, n, l) => [
 const one = (name, kcal) => [{ name, kcal }];
 const ml = (pairs) => pairs.map(([name, kcal, vol]) => ({ name, kcal, ml: vol }));
 
-const food = (id, name, sizes) => ({ id, name, kind: 'food', sizes, builtin: true });
-const drink = (id, name, sizes, extra = {}) => ({ id, name, kind: 'drink', sizes, builtin: true, ...extra });
+// Category (see src/cats.js) and Lucide icon for each starter food. Drinks are all 'drink'.
+const CAT = {
+  ugali: 'starch', rice: 'starch', pilau: 'starch', chapati: 'starch', 'chapati-home': 'starch', bread: 'starch',
+  mukimo: 'starch', matoke: 'starch', nduma: 'starch', 'sweet-potato': 'starch', chips: 'starch', githeri: 'starch',
+  sukuma: 'veg', banana: 'veg', orange: 'veg', avocado: 'veg', mango: 'veg',
+  egg: 'protein', beans: 'protein', 'chicken-stew': 'protein', 'beef-stew': 'protein', omena: 'protein',
+  tilapia: 'protein', 'nyama-choma': 'protein', smokie: 'protein',
+  mandazi: 'snack', samosa: 'snack',
+};
+const ICON = {
+  water: 'droplet', ugali: 'wheat', rice: 'wheat', pilau: 'wheat', mukimo: 'wheat',
+  chapati: 'croissant', 'chapati-home': 'croissant', mandazi: 'cookie', samosa: 'cookie', bread: 'sandwich',
+  'lala-plain': 'milk', 'lala-sweet': 'milk', soda: 'cup-soda',
+  'tea-black': 'coffee', 'tea-milk': 'coffee', 'tea-milk-sugar': 'coffee',
+  egg: 'egg', sukuma: 'leafy-green', beans: 'bean', githeri: 'bean', chips: 'utensils', banana: 'banana', orange: 'citrus',
+  matoke: 'carrot', nduma: 'carrot', 'sweet-potato': 'carrot', 'chicken-stew': 'drumstick', 'beef-stew': 'beef',
+  'nyama-choma': 'beef', omena: 'fish', tilapia: 'fish', avocado: 'salad', mango: 'apple', uji: 'soup',
+  smokie: 'ham', beer: 'beer', juice: 'glass-water',
+};
+
+const food = (id, name, sizes) => ({ id, name, kind: 'food', cat: CAT[id], icon: ICON[id], sizes, builtin: true });
+const drink = (id, name, sizes, extra = {}) => ({ id, name, kind: 'drink', cat: 'drink', icon: ICON[id], sizes, builtin: true, ...extra });
 
 export const STARTER_FOODS = [
   drink(WATER_ID, 'Water', ml([['Glass', 0, 250], ['Bottle', 0, 500]])),

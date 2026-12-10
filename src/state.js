@@ -61,6 +61,13 @@ export function normalize(raw) {
   s.settings = { ...d.settings, ...(raw.settings || {}) };
   s.settings.mealTimes = { ...d.settings.mealTimes, ...(raw.settings?.mealTimes || {}) };
   if (!Array.isArray(s.foods) || s.foods.length === 0) s.foods = d.foods;
+  // Saves from before categories: give built-ins their category and icon, never overwriting a chosen one.
+  for (const f of s.foods) {
+    const starter = f?.builtin && STARTER_FOODS.find(x => x.id === f.id);
+    if (!starter) continue;
+    if (f.cat == null) f.cat = starter.cat;
+    if (f.icon == null) f.icon = starter.icon;
+  }
   for (const k of ['log']) if (!Array.isArray(s[k])) s[k] = [];
   if (!s.plans || typeof s.plans !== 'object') s.plans = {};
   if (!Array.isArray(s.settings.workDays)) s.settings.workDays = d.settings.workDays;

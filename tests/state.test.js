@@ -119,3 +119,13 @@ test('deleteFood refuses builtin', () => {
   deleteFood(s, f.id);
   assert.equal(findFood(s, f.id), undefined);
 });
+
+test('normalize gives saved built-ins their category and icon, keeping a chosen category', () => {
+  const s = defaultState();
+  for (const f of s.foods) { delete f.cat; delete f.icon; }
+  s.foods.find(f => f.id === 'chips').cat = 'snack';
+  const n = normalize(JSON.parse(JSON.stringify(s)));
+  assert.equal(n.foods.find(f => f.id === 'ugali').cat, 'starch');
+  assert.equal(n.foods.find(f => f.id === 'ugali').icon, 'wheat');
+  assert.equal(n.foods.find(f => f.id === 'chips').cat, 'snack');
+});

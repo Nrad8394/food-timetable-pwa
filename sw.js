@@ -11,6 +11,7 @@ const FILES = [
   './icons/icon-512.png',
   './src/app.js',
   './src/backup.js',
+  './src/cats.js',
   './src/dates.js',
   './src/day.js',
   './src/foods.js',
