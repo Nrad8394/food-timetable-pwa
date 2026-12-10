@@ -7,7 +7,7 @@ test('sw.js precaches every app module and icon', () => {
   const files = [
     ...readdirSync('src').filter(f => f.endsWith('.js')).map(f => `./src/${f}`),
     ...readdirSync('src/ui').filter(f => f.endsWith('.js')).map(f => `./src/ui/${f}`),
-    './index.html', './styles.css', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png',
+    './index.html', './styles.css', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './fonts/bricolage-700.woff2',
   ];
   for (const f of files) assert.ok(sw.includes(`'${f}'`), `sw.js is missing ${f}`);
 });
