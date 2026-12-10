@@ -16,6 +16,7 @@ const FILES = [
   './src/day.js',
   './src/foods.js',
   './src/plan.js',
+  './src/plate.js',
   './src/qty.js',
   './src/state.js',
   './src/target.js',
