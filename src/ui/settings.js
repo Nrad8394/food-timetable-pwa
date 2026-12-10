@@ -86,7 +86,7 @@ export function renderSettings(app) {
 
   return h('div', null,
     h('div', { class: 'topbar' },
-      h('button', { class: 'linkbtn', onclick: () => app.go('home') }, '‹ Home'),
+      h('button', { class: 'linkbtn', onclick: () => app.go('today') }, '‹ Home'),
       h('h1', null, 'Settings')),
     msg ? h('div', { class: msg.error ? 'error' : 'notice' }, msg.text) : null,
 

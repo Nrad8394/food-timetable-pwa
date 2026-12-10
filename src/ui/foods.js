@@ -34,7 +34,7 @@ export function renderFoods(app) {
 
   return h('div', null,
     h('div', { class: 'topbar' },
-      h('button', { class: 'linkbtn', onclick: () => app.go('settings') }, '‹ Settings'),
+      h('button', { class: 'linkbtn', onclick: () => app.go('more') }, '‹ Settings'),
       h('h1', null, 'Foods')),
     h('input', { class: 'search', type: 'search', placeholder: '🔍 Search…', value: ui.query, oninput: e => { ui.query = e.target.value; app.opts.query = ui.query; drawList(); } }),
     h('div', { class: 'tabs' }, TABS.map(([k, label]) =>

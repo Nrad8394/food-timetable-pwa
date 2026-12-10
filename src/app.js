@@ -4,8 +4,10 @@ import { renderHome } from './ui/home.js';
 import { renderPlan } from './ui/plan.js';
 import { renderSettings } from './ui/settings.js';
 import { renderFoods } from './ui/foods.js';
+import { tabBar } from './ui/tabbar.js';
+import { closeAll, handleBack } from './ui/layers.js';
 
-const VIEWS = { home: renderHome, plan: renderPlan, settings: renderSettings, foods: renderFoods };
+const VIEWS = { today: renderHome, week: renderPlan, foods: renderFoods, more: renderSettings };
 
 // ?today=YYYY-MM-DD&now=HH:MM pins the clock, for checking the app on a set day.
 const params = new URLSearchParams(location.search);
@@ -18,7 +20,7 @@ const memory = { getItem: () => null, setItem: () => { throw new Error('no stora
 
 const app = {
   state: storage ? load(storage) : defaultState(),
-  view: 'home',
+  view: 'today',
   opts: {},
   selectedDate: null,
   today: () => pinnedToday || dateKey(new Date()),
@@ -52,13 +54,15 @@ function showBanner(text) {
 }
 
 export function closeOverlay() {
-  document.getElementById('overlay').replaceChildren();
+  closeAll();
+  // Older sheets that put themselves straight into #overlay.
+  for (const c of [...document.getElementById('overlay').children]) if (!c.classList.contains('layer')) c.remove();
 }
 
 function render() {
   checkRollover();
   const main = document.getElementById('app');
-  main.replaceChildren((VIEWS[app.view] || VIEWS.home)(app));
+  main.replaceChildren((VIEWS[app.view] || VIEWS.today)(app), tabBar(app));
 }
 
 // Midnight rollover: if the app stays open past midnight, move to the new day,
@@ -75,13 +79,15 @@ const rerenderIfNewDay = () => { if (checkRollover() && !document.getElementById
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') rerenderIfNewDay(); });
 setInterval(rerenderIfNewDay, 30_000);
 
-// Android back button: close an open sheet, or go back to Home, instead of leaving the app.
-// History entries are added when a sheet or screen opens (always after a tap; Chrome
+// Android back button: close the top layer or sheet, or go back to Today, instead of leaving the app.
+// History entries are added when a layer, sheet or tab opens (always after a tap; Chrome
 // skips entries added without one) and consumed again when it closes by other means.
+// Layers (src/ui/layers.js) keep their own entries; older sheets that fill #overlay directly use 'sheet'.
 let ignorePop = false;
 const overlayEl = document.getElementById('overlay');
+const legacyOpen = () => [...overlayEl.children].some(c => !c.classList.contains('layer'));
 new MutationObserver(() => {
-  const open = overlayEl.hasChildNodes();
+  const open = legacyOpen();
   if (open && history.state?.ft !== 'sheet') history.pushState({ ft: 'sheet' }, '');
   if (!open && history.state?.ft === 'sheet') { ignorePop = true; history.back(); }
 }).observe(overlayEl, { childList: true });
@@ -90,14 +96,15 @@ const goInner = app.go;
 app.go = (view, opts) => {
   const from = app.view;
   goInner(view, opts);
-  if (view !== 'home' && from === 'home') history.pushState({ ft: 'view' }, '');
-  if (view === 'home' && history.state?.ft === 'view') { ignorePop = true; history.back(); }
+  if (view !== 'today' && from === 'today') history.pushState({ ft: 'view' }, '');
+  if (view === 'today' && history.state?.ft === 'view') { ignorePop = true; history.back(); }
 };
 
 window.addEventListener('popstate', () => {
   if (ignorePop) { ignorePop = false; return; }
-  if (overlayEl.hasChildNodes()) { overlayEl.replaceChildren(); return; } // observer sees state already popped
-  if (app.view !== 'home') { app.view = 'home'; app.opts = {}; render(); }
+  if (handleBack()) return;
+  if (legacyOpen()) { for (const c of [...overlayEl.children]) if (!c.classList.contains('layer')) c.remove(); return; }
+  if (app.view !== 'today') { app.view = 'today'; app.opts = {}; render(); }
 });
 
 render();

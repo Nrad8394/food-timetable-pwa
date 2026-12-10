@@ -43,5 +43,7 @@ export function ringGradient(parts, total, rest = 'var(--empty)') {
   return `conic-gradient(${stops.join(', ')})`;
 }
 
-export const SLOT_LABEL = { breakfast: 'Breakfast', lunch: 'Lunch', supper: 'Supper', other: 'Other' };
+export const SLOT_LABEL = { breakfast: 'Breakfast', lunch: 'Lunch', supper: 'Supper', other: 'Snack' };
+export const SLOT_ICON = { breakfast: 'coffee', lunch: 'sandwich', supper: 'soup', other: 'cookie' };
+export const SLOT_TINT = { breakfast: 'var(--bkfst)', lunch: 'var(--lunch)', supper: 'var(--supper)', other: 'var(--surface)' };
 export const SLOT_COLOR = { breakfast: 'var(--bkfst)', lunch: 'var(--lunch)', supper: 'var(--supper)' };

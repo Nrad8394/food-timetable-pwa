@@ -50,8 +50,8 @@ function header(app, week, ws, today, cal) {
       ? h('span', { class: u >= 0 ? 'under' : 'over', style: 'font-weight:600' }, `${fmt(Math.abs(u))} ${u >= 0 ? 'under' : 'over'} so far`)
       : h('span'),
     h('div', { class: 'row', style: 'gap:0' },
-      h('button', { class: 'linkbtn', onclick: () => app.go('plan', { weekStart: ws }) }, 'Plan ›'),
-      h('button', { class: 'iconbtn', 'aria-label': 'Settings', onclick: () => app.go('settings') }, '⚙')),
+      h('button', { class: 'linkbtn', onclick: () => app.go('week', { weekStart: ws }) }, 'Plan ›'),
+      h('button', { class: 'iconbtn', 'aria-label': 'Settings', onclick: () => app.go('more') }, '⚙')),
   );
 }
 

@@ -26,10 +26,12 @@ const FILES = [
   './src/ui/foods.js',
   './src/ui/icons.js',
   './src/ui/home.js',
+  './src/ui/layers.js',
   './src/ui/logSheet.js',
   './src/ui/plan.js',
   './src/ui/settings.js',
   './src/ui/setup.js',
+  './src/ui/tabbar.js',
   './src/week.js',
 ];
 

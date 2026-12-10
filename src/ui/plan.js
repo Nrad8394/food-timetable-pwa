@@ -43,7 +43,7 @@ export function renderPlan(app) {
 
   return h('div', null,
     h('div', { class: 'topbar' },
-      h('button', { class: 'linkbtn', onclick: () => app.go('home') }, '‹ Home'),
+      h('button', { class: 'linkbtn', onclick: () => app.go('today') }, '‹ Home'),
       h('h1', null, 'Plan')),
     h('div', { class: 'weeknav' },
       h('button', { class: 'iconbtn', 'aria-label': 'Previous week', onclick: () => setOpts({ weekStart: addDays(ws, -7), msg: null }) }, '‹'),
